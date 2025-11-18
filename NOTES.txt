@@ -1,0 +1,10 @@
+FOR NOW we are using lane to be selected in frontend but edge in the backend
+
+
+TODO : 
+- prevent teleportation
+- accelerate congestion map calculation
+- 3d tunnels
+- Add some UX explanation on why lists are unaviable (routes when selecting tulipe network - there are no routes available then)
+- check if upload network works (use existing one)
+

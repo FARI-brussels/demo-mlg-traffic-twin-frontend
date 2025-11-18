@@ -1,0 +1,44 @@
+{
+  "name": "scenario-tt-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "type-check": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "@deck.gl/core": "^9.0.0",
+    "@deck.gl/geo-layers": "^9.0.0",
+    "@deck.gl/layers": "^9.0.0",
+    "@deck.gl/mapbox": "^9.0.0",
+    "@deck.gl/mesh-layers": "^9.0.0",
+    "@fari-brussels/style": "^1.0.4",
+    "@loaders.gl/gltf": "^4.2.0",
+    "@turf/turf": "^7.2.0",
+    "@vue/devtools": "^8.0.3",
+    "@vueuse/core": "^14.0.0",
+    "fari-component-library": "^0.6.8",
+    "jszip": "^3.10.1",
+    "mapbox-gl": "^3.2.0",
+    "oxlint": "^1.27.0",
+    "pinia": "^2.1.7",
+    "prettier": "^3.6.2",
+    "vite-plugin-vue-devtools": "^8.0.3",
+    "vue": "^3.4.0",
+    "vue-router": "^4.3.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.14",
+    "@types/jszip": "^3.4.1",
+    "@types/mapbox-gl": "^3.1.0",
+    "@vitejs/plugin-vue": "^5.0.0",
+    "oxlint-tsgolint": "^0.5.1",
+    "terser": "^5.44.1",
+    "typescript": "^5.4.5",
+    "vite": "^6.4.1",
+    "vue-tsc": "^2.0.19"
+  }
+}

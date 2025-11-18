@@ -1,0 +1,59 @@
+@use "@fari-brussels/style";
+
+/* Additional custom styles */
+html,
+body,
+#app {
+  height: 100vh !important;
+  margin: 0;
+  padding: 0;
+  color: #181716; /* FARI black color for default text */
+}
+
+/* Ensure all text elements inherit proper color */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+label,
+span,
+div {
+  color: inherit;
+}
+
+/* Button base styles using FARI Style */
+button {
+  font-family: "Inter", sans-serif;
+  border: none;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.btn-full {
+  width: 100%;
+}
+
+.app-container {
+  display: flex;
+  height: 100%;
+  width: 100%;
+}
+
+.map-container {
+  flex: 1;
+  position: relative;
+}
+
+.form-title {
+  margin: 0;
+  margin-left: auto;
+  margin-right: auto;
+}

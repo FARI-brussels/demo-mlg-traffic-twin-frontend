@@ -1,0 +1,136 @@
+import { ref } from "vue";
+import JSZip from "jszip";
+import type { BackendErrorResponse } from "@/types";
+
+export function useFileOperations() {
+  const loading = ref(false);
+  const error = ref<string>("");
+
+  async function readBackendError(res: Response): Promise<string> {
+    try {
+      const ct = res.headers.get("content-type") || "";
+      if (ct.includes("application/json")) {
+        const body: BackendErrorResponse = await res.json();
+        const parts: string[] = [];
+        if (body.error) parts.push(String(body.error));
+        if (body.stderr) parts.push(String(body.stderr));
+        if (body.stdout) parts.push(String(body.stdout));
+        if (body.error_stack) parts.push(String(body.error_stack));
+        if (!parts.length) parts.push(JSON.stringify(body));
+        return `Backend ${res.status}:\n` + parts.join("\n");
+      } else {
+        const text = await res.text();
+        return `Backend ${res.status}: ${text}`;
+      }
+    } catch (_) {
+      return `Backend ${res.status}`;
+    }
+  }
+
+  async function createZipFromXml(
+    xmlContent: string,
+    filename: string,
+  ): Promise<Blob> {
+    const zip = new JSZip();
+    zip.file(filename, xmlContent);
+    return await zip.generateAsync({ type: "blob" });
+  }
+
+  async function extractFromZip(
+    blob: Blob,
+  ): Promise<{ [filename: string]: string }> {
+    const zip = await JSZip.loadAsync(blob);
+    const files: { [filename: string]: string } = {};
+
+    for (const [filename, fileData] of Object.entries(zip.files)) {
+      if (!fileData.dir) {
+        files[filename] = await fileData.async("string");
+      }
+    }
+
+    return files;
+  }
+
+  async function readFileAsText(file: File): Promise<string> {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => resolve(e.target?.result as string);
+      reader.onerror = reject;
+      reader.readAsText(file);
+    });
+  }
+
+  function downloadBlob(blob: Blob, filename: string) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  async function createSimulationZip(data: {
+    netData?: any;
+    sumoNetworkData?: any;
+    netXmlContent?: string | null;
+    tripsWith?: any;
+    tripsWout?: any;
+    metrics?: any;
+    congestionWith?: any;
+    congestionWout?: any;
+  }): Promise<Blob> {
+    const zip = new JSZip();
+
+    if (data.netData) {
+      zip.file("network.geojson", JSON.stringify(data.netData, null, 2));
+    }
+    if (data.sumoNetworkData) {
+      zip.file(
+        "network_lanes.json",
+        JSON.stringify(data.sumoNetworkData, null, 2),
+      );
+    }
+    if (data.netXmlContent) {
+      zip.file("network.net.xml", data.netXmlContent);
+    }
+    if (data.tripsWith) {
+      zip.file("fcd_trips_with.json", JSON.stringify(data.tripsWith, null, 2));
+    }
+    if (data.tripsWout) {
+      zip.file(
+        "fcd_trips_without.json",
+        JSON.stringify(data.tripsWout, null, 2),
+      );
+    }
+    if (data.metrics) {
+      zip.file("metrics.json", JSON.stringify(data.metrics, null, 2));
+    }
+    if (data.congestionWith) {
+      zip.file(
+        "congestion_with.geojson",
+        JSON.stringify(data.congestionWith, null, 2),
+      );
+    }
+    if (data.congestionWout) {
+      zip.file(
+        "congestion_without.geojson",
+        JSON.stringify(data.congestionWout, null, 2),
+      );
+    }
+
+    return await zip.generateAsync({ type: "blob" });
+  }
+
+  return {
+    loading,
+    error,
+    readBackendError,
+    createZipFromXml,
+    extractFromZip,
+    readFileAsText,
+    downloadBlob,
+    createSimulationZip,
+  };
+}
