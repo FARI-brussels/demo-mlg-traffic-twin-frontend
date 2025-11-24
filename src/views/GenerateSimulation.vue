@@ -10,7 +10,7 @@
         <span class="loading-text">Loading road network…</span>
       </div>
 
-      <!-- <MapLegend /> -->
+      <MapLegend />
 
       <div
         v-if="boxSelection.boxSelectMode.value"
@@ -33,12 +33,12 @@
       <div class="sidebar-scroll-container">
         <div class="sidebar-content">
           <!-- uncomment this when feature is available -->
-          <!-- <NetworkPanel
+          <NetworkPanel
             ref="networkPanelRef"
             :box-select-mode="boxSelection.boxSelectMode.value"
             @toggle-box-select="boxSelection.toggleBoxSelect(deckgl)"
             @network-loaded="handleNetworkLoaded"
-          /> -->
+          />
 
           <!-- TODO: 
           explain compute all FCD: toggled it will compute car movement in all of the network, otherwise only in the  
@@ -107,7 +107,6 @@ const store = useAppStore();
 
 const { createNetworkLayers, createBaseMapLayer } = useVisualizationLayers();
 
-// Component refs
 const networkPanelRef = ref<InstanceType<typeof NetworkPanel> | null>(null);
 const closedRoadsPanelRef = ref<InstanceType<typeof ClosedRoadsPanel> | null>(
   null,
@@ -291,13 +290,6 @@ onMounted(async () => {
     pitch: 0,
     bearing: 0,
   };
-  // const initialViewState: ViewState = {
-  //   longitude: 4.35,
-  //   latitude: 50.85,
-  //   zoom: 13,
-  //   pitch: 0,
-  //   bearing: 0,
-  // };
 
   currentViewState.value = initialViewState;
   const container = document.getElementById("map")!;
