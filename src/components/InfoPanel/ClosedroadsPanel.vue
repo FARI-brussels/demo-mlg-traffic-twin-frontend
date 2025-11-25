@@ -1,5 +1,5 @@
 <template>
-  <div class="panel bg-color-white p-sm rounded-sm">
+  <div class="panel ">
     <div class="panel-section">
       <transition name="panel" mode="out-in">
         <div
@@ -63,10 +63,11 @@
           <span class="closed-item-label">{{ item.label }}</span>
           <button
             @click="removeClosed(item.id)"
-            class="closed-item-remove"
+            class="closed-item-remove color-white"
             aria-label="Remove"
           >
-            <FIcon name="cross" color="white" width="12" height="12" />
+            <font-awesome-icon class="close-icon" :icon="['fas', 'xmark']" />
+            <!-- <FIcon name="cross" color="white" width="12" height="12" /> -->
           </button>
         </div>
       </transition-group>
@@ -240,7 +241,7 @@ defineExpose({
 
 <style scoped>
 .panel {
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+  /* box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1); */
   padding-bottom: 3rem;
 }
 
@@ -303,11 +304,13 @@ defineExpose({
   border-radius: 0.75rem;
   padding: 0.5rem 1rem;
   transition: all 0.2s ease;
+  justify-content: space-between;
 }
 
 .closed-item-remove {
   background: transparent;
 }
+
 
 .closed-item.is-selected {
   outline: 2px solid #fff;
