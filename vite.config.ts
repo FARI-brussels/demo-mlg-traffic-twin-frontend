@@ -31,8 +31,16 @@ export default defineConfig({
           // Vendor chunk: Core Vue and routing libraries
           "vendor-vue": ["vue", "vue-router", "pinia"],
 
-          // Deck.gl is large, keep it separate if used
-          // 'vendor-deck': ['deck.gl'] // Uncomment if deck.gl is npm-installed
+          // Deck.gl chunk: Large visualization library
+          "vendor-deck": [
+            "@deck.gl/core",
+            "@deck.gl/layers",
+            "@deck.gl/geo-layers",
+            "@deck.gl/mesh-layers",
+          ],
+
+          // Mapbox chunk
+          "vendor-mapbox": ["mapbox-gl"],
 
           // Composables chunk: All composable logic
           composables: [
@@ -108,7 +116,16 @@ export default defineConfig({
 
   // Optimize dependencies during development
   optimizeDeps: {
-    include: ["vue", "vue-router", "pinia"],
+    include: [
+      "vue",
+      "vue-router",
+      "pinia",
+      "@deck.gl/core",
+      "@deck.gl/layers",
+      "@deck.gl/geo-layers",
+      "@deck.gl/mesh-layers",
+      "mapbox-gl",
+    ],
     exclude: [],
   },
 });

@@ -172,8 +172,16 @@ const animation = useAnimationController(
   () => {}, // Child components watch currentTime and update automatically
 );
 
-// Calculate initial map center
-const initialCenter = computed((): [number, number] => {
+// Memoized bounding box calculation - only recalculates when network data changes
+let cachedBounds: [number, number] | null = null;
+let lastNetData: any = null;
+
+function calculateBounds(): [number, number] {
+  // Return cached value if network data hasn't changed
+  if (cachedBounds && lastNetData === store.netData) {
+    return cachedBounds;
+  }
+
   if (store.netData && Array.isArray(store.netData.features)) {
     let minX = Infinity,
       minY = Infinity,
@@ -199,7 +207,10 @@ const initialCenter = computed((): [number, number] => {
     }
 
     if (isFinite(minX) && isFinite(minY) && isFinite(maxX) && isFinite(maxY)) {
-      return [(minX + maxX) / 2, (minY + maxY) / 2];
+      const result: [number, number] = [(minX + maxX) / 2, (minY + maxY) / 2];
+      cachedBounds = result;
+      lastNetData = store.netData;
+      return result;
     }
   }
 
@@ -207,13 +218,20 @@ const initialCenter = computed((): [number, number] => {
     tripData.trips.value.length > 0 &&
     tripData.trips.value[0].path.length > 0
   ) {
-    return [
+    const result: [number, number] = [
       tripData.trips.value[0].path[0][0],
       tripData.trips.value[0].path[0][1],
     ];
+    cachedBounds = result;
+    return result;
   }
 
   return [4.3667, 50.8219]; // Brussels default
+}
+
+// Calculate initial map center
+const initialCenter = computed((): [number, number] => {
+  return calculateBounds();
 });
 
 // ===== LIFECYCLE =====

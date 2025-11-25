@@ -107,7 +107,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { useAppStore } from "@/stores";
 import { useDeviations } from "@/composables/useDeviations";
 import { updateFcdFilterShape } from "@/utils/createFCDFilter";
@@ -128,6 +128,13 @@ const emit = defineEmits<{
 const store = useAppStore();
 const deviations = useDeviations();
 const closedRoads = ref<ClosedRoad[]>([]);
+
+// Watch for network changes and reload deviations
+watch(() => store.netData, async (newNetData) => {
+  if (newNetData) {
+    await loadDeviationsForNetwork();
+  }
+}, { immediate: false });
 
 const selectedPreview = computed(() => {
   if (!props.selectedId || !props.selectedProps || !store.netData) return null;
@@ -209,14 +216,32 @@ async function handleGetDeviations() {
   updateFilterAndEmit();
 }
 
-onMounted(async () => await handleGetDeviations());
+const loading = ref(false);
 
-defineExpose({ closedRoads, deviations });
+async function loadDeviationsForNetwork() {
+  loading.value = true;
+  closedRoads.value = [];
+  const newDeviations = await deviations.getCurrentDeviations([]);
+  if (newDeviations.length) {
+    closedRoads.value = newDeviations;
+    updateFilterAndEmit();
+  }
+    loading.value = false;
+}
+
+onMounted(async () => await loadDeviationsForNetwork());
+
+defineExpose({ 
+  closedRoads, 
+  deviations, 
+  loading
+  });
 </script>
 
 <style scoped>
 .panel {
   box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+  padding-bottom: 3rem;
 }
 
 .panel > * + * {
@@ -371,4 +396,11 @@ defineExpose({ closedRoads, deviations });
 .spinner circle {
   stroke: #fff;
 }
+
+
+.sidebar.expanded {
+  width: 35%;
+  min-width: 20rem;
+}
+
 </style>
