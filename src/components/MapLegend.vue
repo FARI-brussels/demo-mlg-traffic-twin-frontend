@@ -19,11 +19,6 @@
 
 <style scoped lang="scss">
 .legend {
-  position: absolute;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 5;
   background: rgba(255, 255, 255, 0.2);
   box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
   backdrop-filter: blur(10px);
@@ -34,7 +29,7 @@
 .legend-items {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: .5rem;
   font-size: 13px;
 }
 
@@ -50,7 +45,7 @@
   height: 18px;
   border-radius: 9999px;
   border: 1px solid rgba(255, 255, 255, 0.3);
-  
+
   &-bus {
     background: #fff000;
   }
