@@ -24,79 +24,6 @@
       :initialCamera="cameraState"
       @update:camera="handleCameraUpdate"
     />
-
-    <!-- Controls Overlay -->
-    <!-- <div
-      id="controls"
-      style="
-        position: absolute;
-        top: 12px;
-        left: 12px;
-        z-index: 10;
-        background: rgba(255, 255, 255, 0.9);
-        border-radius: 8px;
-        padding: 10px 12px;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-        min-width: 320px;
-      "
-    > -->
-    <!-- 2D/3D Toggle -->
-    <!-- <div
-        class="row"
-        style="
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          margin: 6px 0;
-          padding-bottom: 8px;
-          border-bottom: 1px solid #ddd;
-        "
-      >
-        <label for="mode">Mode</label>
-        <select id="mode" v-model="mode">
-          <option value="2d">2D</option>
-          <option value="3d">3D</option>
-        </select>
-      </div> -->
-
-    <!-- Playback Controls -->
-    <!-- <div
-        class="row"
-        style="display: flex; align-items: center; gap: 8px; margin: 6px 0"
-      >
-        <button @click="animation.play()">Play</button>
-        <button @click="animation.pause()">Pause</button>
-        <label for="speed">Speed</label>
-        <select id="speed" v-model.number="animation.speed.value">
-          <option :value="0.5">0.5x</option>
-          <option :value="1">1x</option>
-          <option :value="2">2x</option>
-          <option :value="5">5x</option>
-          <option :value="10">10x</option>
-          <option :value="30">30x</option>
-          <option :value="60">60x</option>
-        </select>
-      </div> -->
-
-    <!-- Time Control -->
-    <!-- <div
-        class="row"
-        style="display: flex; align-items: center; gap: 8px; margin: 6px 0"
-      >
-        <label for="time">Time</label>
-        <input
-          id="time"
-          type="range"
-          :min="tripData.minTime.value"
-          :max="tripData.maxTime.value"
-          step="0.1"
-          v-model.number="animation.currentTime.value"
-        />
-        <div style="min-width: 64px; text-align: right">
-          {{ animation.currentTime.value.toFixed(1) }} s
-        </div>
-      </div> -->
-    <!-- </div> -->
   </div>
 </template>
 
@@ -125,11 +52,6 @@ const Visualization3D = defineAsyncComponent(
 const props = defineProps<{
   dataset: "with" | "without";
   mode: "2D" | "3D";
-  // animationSettings: {
-  //   isPlaying: boolean;
-  //   speed: 0.5 | 1 | 2 | 5 | 10 | 30 | 60;
-  //   currentTime: number;
-  // };
 }>();
 
 const animationSettings = defineModel<{
@@ -138,10 +60,6 @@ const animationSettings = defineModel<{
   currentTime: number;
 }>("animationSettings", { required: true });
 
-// const emit = defineEmits<{
-//   "update:animationSettings": [value: typeof props.animationSettings];
-//   "update:timeRange": [range: { min: number; max: number }];
-// }>();
 const emit = defineEmits<{
   "update:timeRange": [range: { min: number; max: number }];
 }>();
@@ -149,10 +67,6 @@ const emit = defineEmits<{
 const store = useAppStore();
 const tripData = useTripData();
 
-// UI State
-// const mode = ref<"2d" | "3d">("2d");
-
-// Shared camera state for persistence across mode switches
 const cameraState = ref<CameraState | undefined>(undefined);
 
 function handleCameraUpdate(camera: CameraState) {
@@ -241,54 +155,7 @@ onMounted(() => {
   animation.start();
 });
 
-onBeforeUnmount(() => {
-  animation.stop();
-});
-
-// ===== WATCHERS =====
-
-// watch(
-//   () => props.dataset,
-//   () => {
-//     loadTrips();
-//   },
-// );
-
-// watch( () => props.mode, () => {
-//   animation.stop();
-//   setTimeout(() => {
-//     animation.start();
-//   }, 150);
-// });
-
-// watch(
-//   () => props.animationSettings.isPlaying,
-//   (isPlaying) => {
-//     if (isPlaying) {
-//       animation.play();
-//     } else {
-//       animation.pause();
-//     }
-//   },
-//   { immediate: true }
-// );
-
-// watch(
-//   () => props.animationSettings.speed,
-//   (speed) => {
-//     animation.speed.value = speed;
-//   },
-//   { immediate: true }
-// );
-
-onMounted(() => {
-  loadTrips();
-  animation.start();
-});
-
-onBeforeUnmount(() => {
-  animation.stop();
-});
+onBeforeUnmount(animation.stop);
 
 // === DATASET CHANGE ===
 watch(() => props.dataset, loadTrips);
