@@ -1,25 +1,23 @@
 <template>
-  <div class="bg-color-white wrapper" style="display: flex; height: 100%">
-  
-    <div v-if="simulation.loading.value" class="loading-container">
-      <div class="loading-spinner"></div>
-      <p class="loading-title">Loading Simulation {{ simulation.loading }}</p>
-      <p class="loading-status">{{ simulation.loadingStatus.value }}</p>
-      <div class="loading-progress">
-        <div
-          class="loading-progress-bar"
-          :style="{ width: progressWidth }"
-        ></div>
+  <div class="results-view">
+    <!-- Main visualization area -->
+    <div class="visualization-container">
+      <div v-if="simulation.loading.value" class="loading-overlay">
+        <div class="loading-content">
+          <div class="loading-spinner"></div>
+          <p class="loading-title">{{ simulation.loadingStatus.value }}</p>
+          <div class="loading-progress">
+            <div class="loading-progress-bar" :style="{ width: progressWidth }"></div>
+          </div>
+        </div>
       </div>
-    </div>
 
-    <template v-else>
-      <div style="flex: 1; position: relative">
+      <template v-else>
         <Suspense>
           <UnifiedVisualization
             v-if="store.resultViewMode === 'visualization'"
             :dataset="store.scenario"
-            :mode="visualisationMode"
+            :mode="visualizationMode"
             v-model:animationSettings="animationSettings"
             @update:timeRange="timeRange = $event"
           />
@@ -40,136 +38,107 @@
             </div>
           </template>
         </Suspense>
+      </template>
+    </div>
+
+    <!-- Reusable Sidebar -->
+    <SideBar 
+      :items="sidebarItems" 
+      :default-collapsed="false"
+      v-slot="{ activePanel }"
+    >
+      <!-- Download Panel -->
+      <div v-show="activePanel === 'download'" class="panel-section">
+        <h3 class="panel-title">Export Simulation</h3>
+        <p class="panel-description">Download all simulation data as a ZIP file for offline analysis or sharing.</p>
+        <button
+          @click="handleDownloadSimulation"
+          class="action-btn primary"
+          :disabled="isDownloading"
+        >
+          <font-awesome-icon :icon="['fas', isDownloading ? 'spinner' : 'download']" :spin="isDownloading" />
+          {{ isDownloading ? 'Preparing...' : 'Download Simulation' }}
+        </button>
       </div>
 
-      <div
-        class="sidebar-menu bg-color-white rounded-sm color-blue"
-        :style="{
-          position:
-            store.resultViewMode === 'analysis' ? 'relative' : 'absolute',
-        }"
-      >
-        <div style="display: flex; flex-direction: column; gap: 8px">
+      <!-- View Mode Panel -->
+      <div v-show="activePanel === 'view'" class="panel-section">
+        <h3 class="panel-title">View Mode</h3>
+        <div class="view-mode-buttons">
           <button
-            @click="handleDownloadSimulation"
-            class="menu-btn btn-full bg-color-primary color-white p-xs rounded-md"
-            :disabled="isDownloading"
-          >
-            {{ isDownloading ? "⏳ Preparing..." : "📥 Download simulation" }}
-          </button>
-        </div>
-        <hr />
-
-        <h3>View Mode</h3>
-        <div style="display: flex; flex-direction: column; gap: 8px">
-          <button
-            :class="[
-              'menu-btn',
-              'tab-btn',
-              'p-xs',
-              'rounded-md',
-              'color-black',
-              { active: store.resultViewMode === 'visualization' },
-            ]"
+            :class="['view-mode-btn', { active: store.resultViewMode === 'visualization' }]"
             @click="store.setResultViewMode('visualization')"
           >
-            🗺️ Visualization
+            <font-awesome-icon :icon="['fas', 'map-location-dot']" />
+            <span>Visualization</span>
           </button>
           <button
-            :class="[
-              'menu-btn',
-              'tab-btn',
-              'p-xs',
-              'rounded-md',
-              'color-black',
-              { active: store.resultViewMode === 'analysis' },
-            ]"
+            :class="['view-mode-btn', { active: store.resultViewMode === 'analysis' }]"
             @click="store.setResultViewMode('analysis')"
             :disabled="!hasAnalysisData"
-            :title="
-              !hasAnalysisData
-                ? 'No analysis data available for this simulation'
-                : ''
-            "
           >
-            📊 Traffic Analysis
+            <font-awesome-icon :icon="['fas', 'chart-line']" />
+            <span>Traffic Analysis</span>
           </button>
         </div>
-        <hr />
+      </div>
 
-        <div v-if="store.resultViewMode === 'visualization'">
-          <h3>Scenario</h3>
-          <div style="display: flex; flex-direction: column; gap: 8px">
-            <label
-              v-for="{ label, value } in [
-                { label: 'With roadworks', value: 'with' },
-                { label: 'Without roadworks', value: 'without' },
-              ]"
-              :key="value"
-              class="display-control"
-            >
-              <CustomRadio
-                v-model="scenario"
-                :value="value"
-                name="displaySensor"
-              />
-              {{ label }}
+      <!-- Visualization Settings Panel -->
+      <div v-show="activePanel === 'settings' && store.resultViewMode === 'visualization'" class="panel-section">
+        <h3 class="panel-title">Visualization Settings</h3>
+        
+        <div class="settings-group">
+          <label class="settings-label">Scenario</label>
+          <div class="radio-group">
+            <label class="radio-label">
+              <input type="radio" v-model="scenario" value="with" />
+              <span>With roadworks</span>
             </label>
-            <hr />
-          </div>
-          <h3> Map type </h3>
-        <div style="display: flex; flex-direction: column; gap: 8px"> 
-          <label
-            v-for="{ label, value } in [
-              { label: '2D', value: '2D' },
-              { label: '3D', value: '3D' },
-            ]"
-            :key="value"
-            class="display-control"
-          >
-            <CustomRadio
-              v-model="visualisationMode"
-              :value="value"
-              name="visualisationToggle"
-            />
-            {{ label }}
-          </label>
-        </div>
-          <hr />
-          <div class="animation-controls" style="margin-top: 1rem">
-            <AnimationControls
-              v-model:animationSettings="animationSettings"
-              :timeRange="timeRange"
-            />
+            <label class="radio-label">
+              <input type="radio" v-model="scenario" value="without" />
+              <span>Without roadworks</span>
+            </label>
           </div>
         </div>
 
-        <div v-if="isLoadingSecondary" class="secondary-loading">
-          <small>Loading additional data...</small>
+        <div class="settings-group">
+          <label class="settings-label">Map Type</label>
+          <div class="radio-group">
+            <label class="radio-label">
+              <input type="radio" v-model="visualizationMode" value="2D" />
+              <span>2D View</span>
+            </label>
+            <label class="radio-label">
+              <input type="radio" v-model="visualizationMode" value="3D" />
+              <span>3D View</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="settings-group">
+          <label class="settings-label">Animation</label>
+          <AnimationControls
+            v-model:animationSettings="animationSettings"
+            :timeRange="timeRange"
+          />
         </div>
       </div>
-    </template>
+    </SideBar>
   </div>
 </template>
 
 <script setup lang="ts">
-import {
-  computed,
-  defineAsyncComponent,
-  onMounted,
-  ref,
-  watch,
-} from "vue";
+import { computed, defineAsyncComponent, onMounted, ref, watch } from "vue";
 import { useAppStore } from "@/stores";
 import { useFileOperations } from "@/composables/useFileOperations";
 import { useSimulation } from "@/composables/useSimulation";
 import { useAppBar } from "@/composables/useAppBar";
 import AnimationControls from "@/components/AnimationControls.vue";
-import CustomRadio from "@/components/CustomRadio.vue";
+import SideBar from "@/components/ui/SideBar.vue";
+import type { SidebarItem } from "@/components/ui/SideBar.vue";
 
 const { setAppBarVisibility } = useAppBar();
 
-// Lazy load heavy components with loading states
 const UnifiedVisualization = defineAsyncComponent({
   loader: () => import("@/components/UnifiedVisualization.vue"),
   delay: 200,
@@ -186,11 +155,8 @@ const store = useAppStore();
 const simulation = useSimulation();
 const { createSimulationZip, downloadBlob } = useFileOperations();
 
-const isLoading = ref(false);
-const isLoadingSecondary = ref(false);
 const isDownloading = ref(false);
-
-const visualisationMode = ref<"2D" | "3D">("2D");
+const visualizationMode = ref<"2D" | "3D">("2D");
 
 const animationSettings = ref({
   isPlaying: true,
@@ -211,7 +177,6 @@ const scenario = computed({
 
 const hasAnalysisData = computed(() => store.hasAnalysisData);
 
-// Calculate progress based on loading status
 const progressWidth = computed(() => {
   const status = simulation.loadingStatus.value;
   if (status.includes("cache")) return "20%";
@@ -223,12 +188,24 @@ const progressWidth = computed(() => {
   return "10%";
 });
 
-watch(
-  () => simulation.loadingStatus.value,
-  (newStatus) => {
-    isLoadingSecondary.value = newStatus.includes("analysis");
+// Sidebar configuration
+const sidebarItems = computed<SidebarItem[]>(() => [
+  {
+    id: 'download',
+    label: 'Export',
+    icon: ['fas', 'download'],
   },
-);
+  {
+    id: 'view',
+    label: 'View Mode',
+    icon: ['fas', 'eye'],
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
+    icon: ['fas', 'sliders'],
+  },
+]);
 
 const handleDownloadSimulation = async () => {
   isDownloading.value = true;
@@ -257,15 +234,37 @@ const handleDownloadSimulation = async () => {
 onMounted(async () => setAppBarVisibility(true));
 </script>
 
-<style scoped lang="scss">
-.loading-container {
+<style scoped>
+.results-view {
+  position: relative;
+  height: 100vh;
+  width: calc(100vw - 10rem);
+  overflow: hidden;
+  padding: 0 8rem
+}
+
+.visualization-container {
+  position: absolute;
+  inset: 0;
+}
+
+.loading-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.95);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+
+.loading-content {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  height: 100%;
-  width: 100%;
-  gap: 1rem;
+  gap: 1.5rem;
+  padding: 2rem;
 }
 
 .loading-spinner {
@@ -284,15 +283,9 @@ onMounted(async () => setAppBarVisibility(true));
 }
 
 .loading-title {
-  font-size: 1.25rem;
+  font-size: 1.1rem;
   font-weight: 600;
   color: #333;
-  margin: 0;
-}
-
-.loading-status {
-  font-size: 0.875rem;
-  color: #666;
   margin: 0;
 }
 
@@ -321,104 +314,152 @@ onMounted(async () => setAppBarVisibility(true));
   color: #666;
 }
 
-.sidebar-menu h3 {
-  margin: 12px 0 8px 0;
-  font-size: 16px;
+/* Panel Content Styles */
+.panel-section {
+  padding: 0.5rem 0;
+}
+
+.panel-title {
+  margin: 0 0 1rem 0;
+  font-size: 1.4rem;
   font-weight: 600;
+  color: #1976d2;
 }
 
-.wrapper {
-  position: relative;
+.panel-description {
+  margin: 0 0 1.5rem 0;
+  color: #666;
+  line-height: 1.6;
 }
 
-.sidebar-menu {
-  height: 85%;
-  right: 1%;
-  top: 2%;
-  width: 20%;
-  min-width: 300px;
-  padding: 1rem;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.2);
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(5px);
-  border: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.sidebar-menu hr {
-  border: none;
-  border-top: 1px solid #ddd;
-  margin: 16px 0;
-}
-
-.menu-btn {
+.action-btn {
   width: 100%;
-  // border: 1px solid #ddd;
+  padding: 0.85rem 1.5rem;
+  border: none;
+  border-radius: 12px;
+  font-size: 1rem;
+  font-weight: 600;
   cursor: pointer;
-  font-size: 14px;
-  text-align: left;
-  transition: all 0.2s;
-}
-
-.menu-btn:hover:not(:disabled) {
-  opacity: 0.9;
-}
-
-.menu-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.tab-btn.active {
-  background-color: rgba(46, 79, 191, 0.1);
-  border-color: #2e4fbf;
-  color: #2e4fbf;
-  font-weight: 500;
-}
-
-.control-label {
   display: flex;
   align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  font-size: 14px;
-  padding: 4px 0;
+  justify-content: center;
+  gap: 0.75rem;
+  transition: all 0.2s ease;
 }
 
-.control-label input[type="radio"],
-.control-label input[type="checkbox"] {
-  cursor: pointer;
+.action-btn.primary {
+  background: linear-gradient(135deg, #1976d2 0%, #1565c0 100%);
+  color: white;
+  box-shadow: 0 4px 12px rgba(25, 118, 210, 0.3);
 }
 
-.secondary-loading {
-  margin-top: 1rem;
-  padding: 0.5rem;
-  background: rgba(46, 79, 191, 0.05);
-  border-radius: 4px;
-  text-align: center;
+.action-btn.primary:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 16px rgba(25, 118, 210, 0.4);
 }
 
-.secondary-loading small {
-  color: #666;
-  font-size: 0.75rem;
+.action-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none !important;
 }
 
-@media (max-width: 768px) {
-  .sidebar-menu {
-    width: 280px;
-  }
-}
-
-.visualisation-mode {
+.view-mode-buttons {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  gap: 0.75rem;
 }
 
-.display-control {
+.view-mode-btn {
+  padding: 1rem 1.25rem;
+  border: 2px solid #e0e0e0;
+  border-radius: 12px;
+  background: white;
+  cursor: pointer;
   display: flex;
   align-items: center;
   gap: 1rem;
+  font-size: 1rem;
+  font-weight: 500;
+  color: #555;
+  transition: all 0.2s ease;
+}
+
+.view-mode-btn:hover:not(:disabled) {
+  border-color: #1976d2;
+  background: rgba(25, 118, 210, 0.05);
+  transform: translateX(4px);
+}
+
+.view-mode-btn.active {
+  border-color: #1976d2;
+  background: rgba(25, 118, 210, 0.1);
+  color: #1976d2;
+}
+
+.view-mode-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.view-mode-btn svg {
+  font-size: 1.3rem;
+}
+
+.settings-group {
+  margin-bottom: 2rem;
+}
+
+.settings-label {
+  display: block;
+  margin-bottom: 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #333;
+}
+
+.radio-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.radio-label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  border: 2px solid #e0e0e0;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: white;
+}
+
+.radio-label:hover {
+  border-color: #1976d2;
+  background: rgba(25, 118, 210, 0.05);
+}
+
+.radio-label input[type="radio"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  accent-color: #1976d2;
+}
+
+.radio-label span {
+  font-size: 0.95rem;
+  color: #555;
+  font-weight: 500;
+}
+
+.radio-label:has(input:checked) {
+  border-color: #1976d2;
+  background: rgba(25, 118, 210, 0.1);
+}
+
+.radio-label:has(input:checked) span {
+  color: #1976d2;
 }
 </style>

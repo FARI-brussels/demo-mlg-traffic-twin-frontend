@@ -33,7 +33,7 @@
       </div>
     </div>
 
-    <!-- Stats overlay -->
+
     <div v-if="stats" class="stats-overlay">
       <div class="stat">
         <strong>Avg Speed:</strong> {{ stats.avg_speed_kmh }} km/h
@@ -46,8 +46,20 @@
   </div>
 </template>
 
-<script setup>
+<script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch, computed } from "vue";
+import { Deck, MapView } from "@deck.gl/core";
+import { GeoJsonLayer } from "@deck.gl/layers";
+import type {
+  DeckGLInstance,
+  ViewState,
+  ClosedRoad,
+  NetworkFeatureProperties,
+} from "@/types";
+import { useVisualizationLayers } from "@/composables/useVisualizationLayers";
+
+const { createBaseMapLayer } = useVisualizationLayers();
+
 
 const props = defineProps({
   congestionData: {
@@ -61,7 +73,17 @@ const props = defineProps({
 });
 
 const deckContainer = ref(null);
-let deckgl = null;
+let deckgl: DeckGLInstance | null = null;
+let cachedBounds = null;
+let lastCongestionData = null;
+
+const initialViewState: ViewState = {
+      longitude: 0,
+      latitude: 0,
+      zoom: 12,
+      pitch: 0,
+      bearing: 0,
+    };
 
 const stats = computed(
   () => props.congestionData?.metadata?.statistics || null,
@@ -79,22 +101,16 @@ function hexToRgb(hex) {
 }
 
 function initMap() {
-  if (!deckContainer.value || deckgl) return;
+  if (!deckContainer.value) return;
 
-  const { DeckGL, GeoJsonLayer, MapView } = deck;
+  const container = deckContainer.value;
+    const canvas = document.createElement("canvas");
+    container.appendChild(canvas);
 
-  deckgl = new DeckGL({
-    container: deckContainer.value,
+  deckgl = new Deck({
+    canvas,
     views: [new MapView({ repeat: true })],
-    mapStyle: "mapbox://styles/mapbox/light-v11",
-    mapboxApiAccessToken: import.meta.env.VITE_MAPBOX_TOKEN,
-    initialViewState: {
-      longitude: 0,
-      latitude: 0,
-      zoom: 12,
-      pitch: 0,
-      bearing: 0,
-    },
+    initialViewState,
     controller: true,
   });
 
@@ -102,28 +118,31 @@ function initMap() {
 }
 
 function updateLayers() {
-  if (!deckgl || !props.congestionData) return;
+  if (!props.congestionData) return;
 
-  const { GeoJsonLayer } = deck;
+  if (!cachedBounds || lastCongestionData !== props.congestionData) {
+    let minLon = Infinity,
+      maxLon = -Infinity;
+    let minLat = Infinity,
+      maxLat = -Infinity;
 
-  // Calculate bounds for initial view
-  let minLon = Infinity,
-    maxLon = -Infinity;
-  let minLat = Infinity,
-    maxLat = -Infinity;
+    props.congestionData.features?.forEach((feature) => {
+      if (feature.geometry?.type === "LineString") {
+        feature.geometry.coordinates.forEach(([lon, lat]) => {
+          minLon = Math.min(minLon, lon);
+          maxLon = Math.max(maxLon, lon);
+          minLat = Math.min(minLat, lat);
+          maxLat = Math.max(maxLat, lat);
+        });
+      }
+    });
 
-  props.congestionData.features?.forEach((feature) => {
-    if (feature.geometry?.type === "LineString") {
-      feature.geometry.coordinates.forEach(([lon, lat]) => {
-        minLon = Math.min(minLon, lon);
-        maxLon = Math.max(maxLon, lon);
-        minLat = Math.min(minLat, lat);
-        maxLat = Math.max(maxLat, lat);
-      });
-    }
-  });
+    cachedBounds = { minLon, maxLon, minLat, maxLat };
+    lastCongestionData = props.congestionData;
+  }
 
-  // Congestion layer with thick, opaque lines
+  const { minLon, maxLon, minLat, maxLat } = cachedBounds;
+
   const congestionLayer = new GeoJsonLayer({
     id: "congestion-layer",
     data: props.congestionData,
@@ -135,9 +154,9 @@ function updateLayers() {
     lineWidthScale: 1,
     getLineColor: (d) => {
       const color = d.properties?.congestion_color || "#808080";
-      return [...hexToRgb(color), 255]; // Fully opaque
+      return [...hexToRgb(color), 255];
     },
-    getLineWidth: (d) => 8, // Thicker lines
+    getLineWidth: (d) => 6,
     updateTriggers: {
       getLineColor: props.congestionData,
     },
@@ -152,9 +171,10 @@ Occupancy: ${props.avg_occupancy}%`);
       }
     },
   });
+  const baseMap = createBaseMapLayer(null);
 
   deckgl.setProps({
-    layers: [congestionLayer],
+    layers: [baseMap, congestionLayer,],
     initialViewState: {
       longitude: (minLon + maxLon) / 2,
       latitude: (minLat + maxLat) / 2,
@@ -165,15 +185,13 @@ Occupancy: ${props.avg_occupancy}%`);
   });
 }
 
-onMounted(() => {
-  initMap();
-});
+onMounted(initMap);
 
 onBeforeUnmount(() => {
-  if (deckgl) {
-    deckgl.finalize();
-    deckgl = null;
-  }
+  if (!deckgl) return
+  deckgl.finalize();
+  deckgl = null;
+  
 });
 
 watch(
@@ -181,7 +199,6 @@ watch(
   () => {
     updateLayers();
   },
-  { deep: true },
 );
 </script>
 

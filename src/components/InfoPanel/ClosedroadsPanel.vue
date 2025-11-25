@@ -1,5 +1,5 @@
 <template>
-  <div class="panel bg-color-white p-sm rounded-sm">
+  <div class="panel ">
     <div class="panel-section">
       <transition name="panel" mode="out-in">
         <div
@@ -63,10 +63,11 @@
           <span class="closed-item-label">{{ item.label }}</span>
           <button
             @click="removeClosed(item.id)"
-            class="closed-item-remove"
+            class="closed-item-remove color-white"
             aria-label="Remove"
           >
-            <FIcon name="cross" color="white" width="12" height="12" />
+            <font-awesome-icon class="close-icon" :icon="['fas', 'xmark']" />
+            <!-- <FIcon name="cross" color="white" width="12" height="12" /> -->
           </button>
         </div>
       </transition-group>
@@ -107,7 +108,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { useAppStore } from "@/stores";
 import { useDeviations } from "@/composables/useDeviations";
 import { updateFcdFilterShape } from "@/utils/createFCDFilter";
@@ -128,6 +129,13 @@ const emit = defineEmits<{
 const store = useAppStore();
 const deviations = useDeviations();
 const closedRoads = ref<ClosedRoad[]>([]);
+
+// Watch for network changes and reload deviations
+watch(() => store.netData, async (newNetData) => {
+  if (newNetData) {
+    await loadDeviationsForNetwork();
+  }
+}, { immediate: false });
 
 const selectedPreview = computed(() => {
   if (!props.selectedId || !props.selectedProps || !store.netData) return null;
@@ -209,14 +217,32 @@ async function handleGetDeviations() {
   updateFilterAndEmit();
 }
 
-onMounted(async () => await handleGetDeviations());
+const loading = ref(false);
 
-defineExpose({ closedRoads, deviations });
+async function loadDeviationsForNetwork() {
+  loading.value = true;
+  closedRoads.value = [];
+  const newDeviations = await deviations.getCurrentDeviations([]);
+  if (newDeviations.length) {
+    closedRoads.value = newDeviations;
+    updateFilterAndEmit();
+  }
+    loading.value = false;
+}
+
+onMounted(async () => await loadDeviationsForNetwork());
+
+defineExpose({ 
+  closedRoads, 
+  deviations, 
+  loading
+  });
 </script>
 
 <style scoped>
 .panel {
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+  /* box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1); */
+  padding-bottom: 3rem;
 }
 
 .panel > * + * {
@@ -278,11 +304,13 @@ defineExpose({ closedRoads, deviations });
   border-radius: 0.75rem;
   padding: 0.5rem 1rem;
   transition: all 0.2s ease;
+  justify-content: space-between;
 }
 
 .closed-item-remove {
   background: transparent;
 }
+
 
 .closed-item.is-selected {
   outline: 2px solid #fff;
@@ -371,4 +399,11 @@ defineExpose({ closedRoads, deviations });
 .spinner circle {
   stroke: #fff;
 }
+
+
+.sidebar.expanded {
+  width: 35%;
+  min-width: 20rem;
+}
+
 </style>

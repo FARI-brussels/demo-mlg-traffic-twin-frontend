@@ -1,7 +1,7 @@
 <template>
   <div class="wrapper">
     <h4 class="form-title">Network</h4>
-    <div class="form-group bg-color-blue p-sm rounded-sm mt-xs mb-sm">
+    <div class="form-group bg-color-white p-sm rounded-sm mt-xs mb-sm">
       <div class="form-field">
         <label for="network-select" class="form-label">Select Network:</label>
 
@@ -56,14 +56,14 @@
             <ul
               v-if="networkOpen"
               :id="networkId"
-              class="custom-select__menu bg-color-blue-light p-xs"
+              class="custom-select__menu bg-color-white p-xs"
             >
               <li
                 v-for="net in networkLoader.availableNetworks.value"
                 :key="net"
                 class="custom-select__item rounded-sm"
                 :class="{
-                  'bg-color-blue': net === networkLoader.selectedNetwork.value,
+                  'bg-color-secondary': net === networkLoader.selectedNetwork.value,
                 }"
                 @click="selectNetwork(net)"
               >
@@ -99,7 +99,7 @@
                 stroke-linejoin="round"
               />
             </svg> -->
-            <span class="file-upload__text">
+            <span class="file-upload__text color-white">
               {{ networkFileName || "Choose file" }}
             </span>
           </div>
@@ -118,7 +118,7 @@
     </div>
 
     <h4 class="form-title">Calibrated Routes</h4>
-    <div class="form-group bg-color-blue p-sm rounded-sm mt-xs">
+    <div class="form-group bg-color-white p-sm rounded-sm mt-xs">
       <div class="form-field">
         <label for="route-select" class="form-label">Select Route:</label>
 
@@ -126,10 +126,7 @@
           id="route-select"
           v-model="networkLoader.selectedRoute.value"
           @change="networkLoader.loadSelectedRoute()"
-          :disabled="
-            networkLoader.loading.value ||
-            networkLoader.availableRoutes.value.length === 0
-          "
+          :disabled="networkLoader.loading.value || !networkLoader.availableRoutes.value.length"
           class="sr-only"
         >
           {{
@@ -159,10 +156,7 @@
             :aria-expanded="routeOpen"
             :aria-controls="routeId"
             @click="toggleRoute"
-            :disabled="
-              networkLoader.loading.value ||
-              networkLoader.availableRoutes.value.length === 0
-            "
+            :disabled="networkLoader.loading.value || !networkLoader.availableRoutes.value.length"
           >
             <span class="custom-select__value">
               {{ routeDisplay }}
@@ -220,10 +214,10 @@
                 stroke="currentColor"
                 stroke-width="1.5"
                 stroke-linecap="round"
-                stroke-linejoin="round"
+                stroke-l  inejoin="round"
               />
             </svg> -->
-            <span class="file-upload__text">
+            <span class="file-upload__text color-white">
               {{ routeFileName || "Choose file" }}
             </span>
           </div>
@@ -285,6 +279,8 @@ onMounted(async () => {
   networkLoader.selectedNetwork.value = "tulipe";
   // networkLoader.selectedNetwork.value = "tulipe";
   await handleLoadNetwork();
+
+  console.log(networkLoader.availableNetworks.value)
 });
 
 const networkOpen = ref(false);
@@ -326,8 +322,6 @@ function selectRoute(route: string) {
 const wrapperNetwork = ref<HTMLElement | null>(null);
 onClickOutside(wrapperNetwork, () => (networkOpen.value = false));
 
-// const wrapperRoute   = ref<HTMLElement | null>(null)
-// onClickOutside(wrapperRoute,   () => routeOpen.value   = false)
 
 defineExpose({ networkLoader });
 </script>
@@ -336,7 +330,6 @@ defineExpose({ networkLoader });
 .wrapper {
   display: flex;
   flex-direction: column;
-  // align-items: center;
   flex: 0 0 100%;
 }
 
@@ -410,14 +403,20 @@ defineExpose({ networkLoader });
   z-index: 20;
   list-style: none;
   margin: 0;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(5px);
+  border: 1px solid rgba(255, 255, 255, 0.3)
 }
+
 .custom-select__item {
   padding: 0.5rem 0.75rem;
   cursor: pointer;
   transition: background 0.15s;
 }
 .custom-select__item:hover {
-  background: #2e4fbf;
+  background: lightgray;
 }
 .custom-select__item.selected {
   color: #fff;
@@ -494,11 +493,10 @@ defineExpose({ networkLoader });
 }
 
 .file-upload__text {
-  // margin-right: auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  // flex: 1;
+
 }
 
 /* Optional: Drag-over glow */
