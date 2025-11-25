@@ -76,9 +76,8 @@ function updateLayers() {
     sumoNetworkData: store.sumoNetworkData,
     closedEdges: props.closedEdges,
     showClosed: props.dataset === "with",
-    deck: (deckOverlay as any).deck, // deck instance is available here
+    deck: window.deck, // fix this
   });
-  layers.push(...networkLayers);
 
   // Vehicle layers
   for (let carNumber = 1; carNumber <= 7; carNumber++) {
@@ -96,6 +95,8 @@ function updateLayers() {
       })
     );
   }
+
+  layers.push(...networkLayers);
 
   deckOverlay.setProps({ layers });
 }
