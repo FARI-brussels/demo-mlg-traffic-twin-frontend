@@ -12,7 +12,7 @@ export function useAnimationController(
   let animationFrameId: number | null = null;
   let lastTimestamp: number | null = null;
   let lastUpdateTime: number = minTime;
-  const UPDATE_THRESHOLD = 0.016; // ~60fps, only update if time changed significantly
+  const UPDATE_THRESHOLD = 0.016; // ~60fps, only update if time changed significantly - if it only worked
 
   function animate(timestamp: number) {
     if (!playing.value) {
@@ -37,8 +37,8 @@ export function useAnimationController(
       onUpdate();
       lastUpdateTime = currentTime.value;
     }
-
     animationFrameId = requestAnimationFrame(animate);
+
   }
 
   function start() {
