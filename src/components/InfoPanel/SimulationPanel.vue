@@ -114,16 +114,38 @@ const computeAllFcd = ref(false);
 const router = useRouter();
 
 async function handleSimulate() {
-  const closed = [
-    ...new Set(props.closedRoads.map((x) => x.id.replace(/_\d+$/, ""))),
-  ];
+  // Build scenario payloads from global store state (multi-scenario support)
+  const scenarios =
+    store.closedRoadScenarios.length > 0
+      ? store.closedRoadScenarios
+      : [
+          {
+            id: "scenario-1",
+            name: "Scenario 1",
+            closedRoads: props.closedRoads.map((c) => ({
+              id: c.id,
+              label: c.label,
+            })),
+          },
+        ];
 
-  await simulation.runSimulation({
+  const scenarioPayloads = scenarios.map((s) => {
+    const closedEdges = [
+      ...new Set(s.closedRoads.map((x) => x.id.replace(/_\d+$/, ""))),
+    ];
+    return {
+      id: s.id,
+      name: s.name,
+      closedEdges,
+    };
+  });
+
+  await simulation.runMultiScenarioSimulation({
     startTime: startTime.value,
     stopTime: stopTime.value,
-    closedEdges: closed,
     insertionRate: insertionRate.value,
     computeAllFcd: computeAllFcd.value,
+    scenarios: scenarioPayloads,
   });
 }
 

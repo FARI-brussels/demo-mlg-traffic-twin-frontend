@@ -42,51 +42,16 @@
     </div>
 
     <!-- Reusable Sidebar -->
-    <SideBar 
-      :items="sidebarItems" 
+    <SideBar
+      ref="sidebarRef"
+      :items="sidebarItems"
       :default-collapsed="false"
       v-slot="{ activePanel }"
     >
-      <!-- Download Panel -->
-      <div v-show="activePanel === 'download'" class="panel-section">
-        <h3 class="panel-title">Export Simulation</h3>
-        <p class="panel-description">Download all simulation data as a ZIP file for offline analysis or sharing.</p>
-        <button
-          @click="handleDownloadSimulation"
-          class="action-btn primary"
-          :disabled="isDownloading"
-        >
-          <font-awesome-icon :icon="['fas', isDownloading ? 'spinner' : 'download']" :spin="isDownloading" />
-          {{ isDownloading ? 'Preparing...' : 'Download Simulation' }}
-        </button>
-      </div>
+      <!-- Visualization Panel (view mode + settings) -->
+      <div v-show="activePanel === 'visualization'" class="panel-section">
+        <h3 class="panel-title">Visualization</h3>
 
-      <!-- View Mode Panel -->
-      <div v-show="activePanel === 'view'" class="panel-section">
-        <h3 class="panel-title">View Mode</h3>
-        <div class="view-mode-buttons">
-          <button
-            :class="['view-mode-btn', { active: store.resultViewMode === 'visualization' }]"
-            @click="store.setResultViewMode('visualization')"
-          >
-            <font-awesome-icon :icon="['fas', 'map-location-dot']" />
-            <span>Visualization</span>
-          </button>
-          <button
-            :class="['view-mode-btn', { active: store.resultViewMode === 'analysis' }]"
-            @click="store.setResultViewMode('analysis')"
-            :disabled="!hasAnalysisData"
-          >
-            <font-awesome-icon :icon="['fas', 'chart-line']" />
-            <span>Traffic Analysis</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Visualization Settings Panel -->
-      <div v-show="activePanel === 'settings' && store.resultViewMode === 'visualization'" class="panel-section">
-        <h3 class="panel-title">Visualization Settings</h3>
-        
         <div class="settings-group">
           <label class="settings-label">Scenario</label>
           <div class="radio-group">
@@ -122,6 +87,25 @@
             :timeRange="timeRange"
           />
         </div>
+      </div>
+
+      <!-- Analysis Panel (download + future analysis settings) -->
+      <div v-show="activePanel === 'analysis'" class="panel-section">
+        <h3 class="panel-title">Analysis</h3>
+        <p class="panel-description">
+          Export simulation data for offline analysis or sharing.
+        </p>
+        <button
+          @click="handleDownloadSimulation"
+          class="action-btn primary"
+          :disabled="isDownloading || !hasAnalysisData"
+        >
+          <font-awesome-icon
+            :icon="['fas', isDownloading ? 'spinner' : 'download']"
+            :spin="isDownloading"
+          />
+          {{ isDownloading ? "Preparing..." : "Download Simulation" }}
+        </button>
       </div>
     </SideBar>
   </div>
@@ -188,24 +172,21 @@ const progressWidth = computed(() => {
   return "10%";
 });
 
-// Sidebar configuration
+// Sidebar configuration: two view-mode entries
 const sidebarItems = computed<SidebarItem[]>(() => [
   {
-    id: 'download',
-    label: 'Export',
-    icon: ['fas', 'download'],
+    id: "visualization",
+    label: "Visualization",
+    icon: ["fas", "map-location-dot"],
   },
   {
-    id: 'view',
-    label: 'View Mode',
-    icon: ['fas', 'eye'],
-  },
-  {
-    id: 'settings',
-    label: 'Settings',
-    icon: ['fas', 'sliders'],
+    id: "analysis",
+    label: "Analysis",
+    icon: ["fas", "chart-line"],
   },
 ]);
+
+const sidebarRef = ref<InstanceType<typeof SideBar> | null>(null);
 
 const handleDownloadSimulation = async () => {
   isDownloading.value = true;
@@ -231,7 +212,24 @@ const handleDownloadSimulation = async () => {
   }
 };
 
-onMounted(async () => setAppBarVisibility(true));
+// Keep result view mode in sync with sidebar selection
+watch(
+  () => sidebarRef.value?.activePanel,
+  (panel) => {
+    if (panel === "visualization") {
+      store.setResultViewMode("visualization");
+    } else if (panel === "analysis") {
+      store.setResultViewMode("analysis");
+    }
+  },
+  { immediate: true },
+);
+
+onMounted(async () => {
+  setAppBarVisibility(true);
+  // Open the panel matching the current result view mode
+  sidebarRef.value?.openPanel(store.resultViewMode);
+});
 </script>
 
 <style scoped>
