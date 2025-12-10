@@ -72,8 +72,7 @@ export function useFileOperations() {
   }
 
   async function createSimulationZip(data: {
-    netData?: any;
-    sumoNetworkData?: any;
+    networkData?: any;
     netXmlContent?: string | null;
     tripsWith?: any;
     tripsWout?: any;
@@ -83,14 +82,17 @@ export function useFileOperations() {
   }): Promise<Blob> {
     const zip = new JSZip();
 
-    if (data.netData) {
-      zip.file("network.geojson", JSON.stringify(data.netData, null, 2));
-    }
-    if (data.sumoNetworkData) {
-      zip.file(
-        "network_lanes.json",
-        JSON.stringify(data.sumoNetworkData, null, 2),
-      );
+    // Export network data as combined GeoJSON
+    if (data.networkData) {
+      const combinedFeatures = {
+        type: "FeatureCollection",
+        features: [
+          ...(data.networkData.lanes?.features || []),
+          ...(data.networkData.arrows?.features || []),
+          ...(data.networkData.junctions?.features || []),
+        ],
+      };
+      zip.file("network.geojson", JSON.stringify(combinedFeatures, null, 2));
     }
     if (data.netXmlContent) {
       zip.file("network.net.xml", data.netXmlContent);

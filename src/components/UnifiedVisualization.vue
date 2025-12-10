@@ -90,15 +90,15 @@ const animation = useAnimationController(
 
 // Memoized bounding box calculation - only recalculates when network data changes
 let cachedBounds: [number, number] | null = null;
-let lastNetData: any = null;
+let lastNetworkFeatures: any = null;
 
 function calculateBounds(): [number, number] {
   // Return cached value if network data hasn't changed
-  if (cachedBounds && lastNetData === store.netData) {
+  if (cachedBounds && lastNetworkFeatures === store.networkFeatures) {
     return cachedBounds;
   }
 
-  if (store.netData && Array.isArray(store.netData.features)) {
+  if (store.networkFeatures && Array.isArray(store.networkFeatures.features)) {
     let minX = Infinity,
       minY = Infinity,
       maxX = -Infinity,
@@ -117,7 +117,7 @@ function calculateBounds(): [number, number] {
       }
     }
 
-    for (const f of store.netData.features) {
+    for (const f of store.networkFeatures.features) {
       const g = f && f.geometry;
       if (g && "coordinates" in g) visitCoords((g as any).coordinates);
     }
@@ -125,7 +125,7 @@ function calculateBounds(): [number, number] {
     if (isFinite(minX) && isFinite(minY) && isFinite(maxX) && isFinite(maxY)) {
       const result: [number, number] = [(minX + maxX) / 2, (minY + maxY) / 2];
       cachedBounds = result;
-      lastNetData = store.netData;
+      lastNetworkFeatures = store.networkFeatures;
       return result;
     }
   }

@@ -41,18 +41,18 @@ function makeLayers(): any[] {
 
   // Cache network layers - only recreate when necessary
   const needsNetworkUpdate = 
-    store.sumoNetworkData && 
+    store.networkData && 
     (cachedNetworkLayers.length === 0 || 
-     lastNetworkUpdate !== store.sumoNetworkData);
+     lastNetworkUpdate !== store.networkData);
 
   if (needsNetworkUpdate) {
     cachedNetworkLayers = createNetworkLayers({
-      sumoNetworkData: store.sumoNetworkData,
+      sumoNetworkData: store.networkData,
       closedEdges: props.closedEdges,
       showClosed: props.dataset === "with",
       deck: window.deck,
     });
-    lastNetworkUpdate = store.sumoNetworkData as any;
+    lastNetworkUpdate = store.networkData as any;
   }
   
   if (cachedNetworkLayers.length > 0) {

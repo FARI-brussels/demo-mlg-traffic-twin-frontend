@@ -192,8 +192,7 @@ const handleDownloadSimulation = async () => {
   isDownloading.value = true;
   try {
     const zipBlob = await createSimulationZip({
-      netData: store.netData,
-      sumoNetworkData: store.sumoNetworkData,
+      networkData: store.networkData,
       netXmlContent: store.netXmlContent,
       tripsWith: store.tripsWith,
       tripsWout: store.tripsWout,

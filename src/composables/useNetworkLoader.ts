@@ -40,22 +40,19 @@ export function useNetworkLoader() {
 
     try {
       const folder = selectedNetwork.value;
-      const [netDataRes, sumoDataRes, netXmlRes] = await Promise.all([
+      const [geojsonRes, netXmlRes] = await Promise.all([
         fetch(`/networks/${folder}/network.geojson`),
-        fetch(`/networks/${folder}/network_lanes.json`),
         fetch(`/networks/${folder}/network.net.xml`),
       ]);
 
-      if (!netDataRes.ok || !sumoDataRes.ok || !netXmlRes.ok) {
+      if (!geojsonRes.ok || !netXmlRes.ok) {
         throw new Error("Failed to load network files");
       }
 
-      const netData = await netDataRes.json();
-      const sumoData = await sumoDataRes.json();
+      const geojsonData: NetworkFeatureCollection = await geojsonRes.json();
       const netXml = await netXmlRes.text();
 
-      store.setNetworkData(netData);
-      store.setSumoNetworkData(sumoData);
+      store.setNetworkData(prepareSumoNetworkGeojson(geojsonData));
       store.setNetworkXml(netXml);
 
       // Update available routes for this network
@@ -106,8 +103,7 @@ export function useNetworkLoader() {
         files["network.geojson"],
       );
 
-      store.setNetworkData(geojsonData);
-      store.setSumoNetworkData(prepareSumoNetworkGeojson(geojsonData));
+      store.setNetworkData(prepareSumoNetworkGeojson(geojsonData));
       store.setNetworkXml(files["network.net.xml"]);
 
       // Clear routes when uploading a new network
@@ -152,8 +148,7 @@ export function useNetworkLoader() {
         files["network.geojson"],
       );
 
-      store.setNetworkData(geojsonData);
-      store.setSumoNetworkData(prepareSumoNetworkGeojson(geojsonData));
+      store.setNetworkData(prepareSumoNetworkGeojson(geojsonData));
       store.setNetworkXml(files["network.net.xml"]);
 
       // Clear routes when generating a new network

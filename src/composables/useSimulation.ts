@@ -115,7 +115,7 @@ export function useSimulation() {
       ]
         ? JSON.parse(files["congestion_without.geojson"])
         : null;
-
+        
       store.setSimulationResults({
         tripsWith,
         tripsWout,
@@ -142,13 +142,11 @@ export function useSimulation() {
         congestionWithRes,
         congestionWoutRes,
         netDataRes,
-        netNetworkDataRes,
       ] = await Promise.all([
         fetch(`${base}/metrics.json`),
         fetch(`${base}/congestion_with.geojson`),
         fetch(`${base}/congestion_without.geojson`),
         fetch(`${base}/network.geojson`),
-        fetch(`${base}/network_lanes.json`),
       ]);
 
       const metrics = metricsRes.ok ? await metricsRes.json() : null;
@@ -162,18 +160,17 @@ export function useSimulation() {
           const congestionWout = congestionWoutRes.ok
             ? await congestionWoutRes.json()
             : null;
-          const netData = netDataRes.ok ? await netDataRes.json() : null;
-          const netNetworkData = netNetworkDataRes.ok
-            ? await netNetworkDataRes.json()
-            : null;
+          const geojsonData = netDataRes.ok ? await netDataRes.json() : null;
 
           store.setSimulationResults({
             metrics,
             congestionWith,
             congestionWout,
           });
-          if (netData) store.setNetworkData(netData);
-          if (netNetworkData) store.setSumoNetworkData(netNetworkData);
+          if (geojsonData) {
+            const { prepareSumoNetworkGeojson } = await import("@/utils/networkUtils");
+            store.setNetworkData(prepareSumoNetworkGeojson(geojsonData));
+          }
 
           loadingStatus.value = "Ready";
           resolve();
@@ -201,9 +198,7 @@ export function useSimulation() {
         const cached = simulationCache.get(simName);
         store.setSimulationResults(cached.results);
         if (cached.netXml) store.setNetworkXml(cached.netXml);
-        if (cached.netData) store.setNetworkData(cached.netData);
-        if (cached.netNetworkData)
-          store.setSumoNetworkData(cached.netNetworkData);
+        if (cached.networkData) store.setNetworkData(cached.networkData);
 
         loadingStatus.value = "Ready";
         loading.value = false;
@@ -269,8 +264,7 @@ export function useSimulation() {
             congestionWith: store.congestionWith,
             congestionWout: store.congestionWout,
           };
-          fullCache.netData = store.netData;
-          fullCache.netNetworkData = store.sumoNetworkData;
+          fullCache.networkData = store.networkData;
         }
       });
 

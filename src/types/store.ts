@@ -7,10 +7,11 @@ import type { TripsData } from "./trip";
 import type { SimulationMetrics } from "./simulation";
 
 export interface AppStore {
-  // Network data
-  netData: NetworkFeatureCollection | null;
+  // Network data (split into lanes, arrows, junctions)
+  networkData: SumoNetworkData | null;
+  // Computed flat feature collection for bounds/lookups
+  networkFeatures: NetworkFeatureCollection | null;
   netXmlContent: string | null;
-  sumoNetworkData: SumoNetworkData | null;
   routes: string | null;
 
   // Simulation results
@@ -22,7 +23,7 @@ export interface AppStore {
 
   // UI state
   use3D: boolean;
-  engine3D: "cesium" | "mapbox";
+  engine3D: "mapbox" | "deck";
   scenario: "with" | "without";
   closedEdges: string[];
   insertionRate: number;
