@@ -227,10 +227,10 @@ function handleClosedRoadsChanged(newClosedRoads: ClosedRoad[]) {
 
 function handleNetworkLoaded() {
 
-  if (!deckgl || !store.netData) return;
+  if (!deckgl || !store.networkFeatures) return;
 
   deckgl.setProps({ layers: renderLayers() });
-  fitToGeojson(store.netData);
+  fitToGeojson(store.networkFeatures);
 }
 
 function renderLayers(): any[] {
@@ -254,9 +254,9 @@ function renderLayers(): any[] {
     );
   }
 
-  if (store.sumoNetworkData) {
+  if (store.networkData) {
     const sumoLayers = createNetworkLayers({
-      sumoNetworkData: store.sumoNetworkData,
+      sumoNetworkData: store.networkData,
       closedEdges: closedRoads.value.map((x) => x.id),
       showClosed: true,
       deck, // No longer needed since we're importing directly

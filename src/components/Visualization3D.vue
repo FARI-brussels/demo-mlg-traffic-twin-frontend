@@ -73,7 +73,7 @@ function updateLayers() {
 
   // Network layers
   const networkLayers = createNetworkLayers({
-    sumoNetworkData: store.sumoNetworkData,
+    sumoNetworkData: store.networkData,
     closedEdges: props.closedEdges,
     showClosed: props.dataset === "with",
     deck: window.deck, // fix this

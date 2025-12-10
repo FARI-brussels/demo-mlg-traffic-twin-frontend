@@ -8,8 +8,8 @@ import type {
 
 export function useTripData() {
   const trips = ref<Trip[]>([]);
-  const minTime = ref(0);
-  const maxTime = ref(3600);
+  const minTime = ref<number>(0);
+  const maxTime = ref<number>(3600);
   const closedEdgesFromTrips = ref<string[]>([]);
 
   function loadTripsFromData(dataObj: TripsData | null): void {
@@ -20,9 +20,13 @@ export function useTripData() {
           ? dataObj.metadata.closed_edges
           : [];
       closedEdgesFromTrips.value = metaEdges.map((e) => String(e));
+      minTime.value = dataObj.metadata?.begin_time ?? 0;
+      maxTime.value = dataObj.metadata?.end_time ?? 3600;
     } else {
       trips.value = [];
       closedEdgesFromTrips.value = [];
+      minTime.value = 0;
+      maxTime.value = 3600;
     }
     recomputeRanges();
   }

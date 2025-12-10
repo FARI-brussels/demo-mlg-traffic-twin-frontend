@@ -1,7 +1,7 @@
 import { defineStore } from "pinia";
 import { ref, computed, shallowRef } from "vue";
 import type {
-  GeoJSONFeatureCollection,
+  NetworkFeatureCollection,
   SumoNetworkData,
   TripsData,
   SimulationMetrics,
@@ -11,8 +11,7 @@ import type {
 export const useAppStore = defineStore("app", () => {
   // Use shallowRef for large data structures to prevent deep reactivity overhead
   // This significantly improves performance for large datasets
-  const netData = shallowRef<GeoJSONFeatureCollection | null>(null);
-  const sumoNetworkData = shallowRef<SumoNetworkData | null>(null);
+  const networkData = shallowRef<SumoNetworkData | null>(null);
   const tripsWith = shallowRef<TripsData | null>(null);
   const tripsWout = shallowRef<TripsData | null>(null);
   const congestionWith = shallowRef<CongestionFeatureCollection | null>(null);
@@ -32,9 +31,22 @@ export const useAppStore = defineStore("app", () => {
   const resultViewMode = ref<"visualization" | "analysis">("analysis");
   const fcdFilterShape = ref<any>(null);
 
+  // Computed: flat feature collection combining all network features (for bounds, lookups)
+  const networkFeatures = computed<NetworkFeatureCollection | null>(() => {
+    if (!networkData.value) return null;
+    return {
+      type: "FeatureCollection",
+      features: [
+        ...(networkData.value.lanes?.features || []),
+        ...(networkData.value.arrows?.features || []),
+        ...(networkData.value.junctions?.features || []),
+      ],
+    } as NetworkFeatureCollection;
+  });
+
   // Computed getters
   const hasNetworkData = computed(
-    () => !!netData.value && !!netXmlContent.value,
+    () => !!networkData.value && !!netXmlContent.value,
   );
 
   const hasSimulationResults = computed(
@@ -54,16 +66,12 @@ export const useAppStore = defineStore("app", () => {
   );
 
   // Actions
-  function setNetworkData(data: GeoJSONFeatureCollection | null) {
-    netData.value = data;
+  function setNetworkData(data: SumoNetworkData | null) {
+    networkData.value = data;
   }
 
   function setNetworkXml(content: string) {
     netXmlContent.value = content;
-  }
-
-  function setSumoNetworkData(data: SumoNetworkData | null) {
-    sumoNetworkData.value = data;
   }
 
   function setRoutes(routesData: string | null) {
@@ -124,9 +132,9 @@ export const useAppStore = defineStore("app", () => {
 
   return {
     // State
-    netData,
+    networkData,
+    networkFeatures,
     netXmlContent,
-    sumoNetworkData,
     routes,
     tripsWith,
     tripsWout,
@@ -151,7 +159,6 @@ export const useAppStore = defineStore("app", () => {
     // Actions
     setNetworkData,
     setNetworkXml,
-    setSumoNetworkData,
     setRoutes,
     setSimulationResults,
     clearSimulationResults,

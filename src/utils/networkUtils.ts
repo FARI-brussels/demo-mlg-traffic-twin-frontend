@@ -1,156 +1,83 @@
-import * as turf from "@turf/turf";
-import type { Feature, LineString } from "geojson";
 import type {
   NetworkFeatureCollection,
   NetworkFeatureProperties,
   SumoNetworkData,
+  DisplayProperties,
 } from "@/types";
 
+// Fallback display colors (used when metadata not available)
+const DEFAULT_DISPLAY_PROPERTIES: DisplayProperties = {
+  lane: {
+    defaultFillColor: [150, 150, 150, 255],
+    busFillColor: [255, 255, 0, 255],
+    tunnelFillColor: [0, 0, 255, 255],
+    closedFillColor: [255, 0, 0, 255],
+    selectedFillColor: [255, 106, 0, 255],
+    defaultLineColor: [0, 0, 0, 50],
+    hoveredLineColor: [0, 255, 255, 255],
+  },
+  junction: {
+    fillColor: [60, 60, 60, 255],
+  },
+  arrow: {
+    fillColor: [255, 255, 255, 255],
+  },
+  "arrow-stem": {
+    lineColor: [255, 255, 255, 255],
+  },
+};
+
+/**
+ * Prepare SUMO network GeoJSON for deck.gl rendering.
+ * 
+ * Expects GeoJSON pre-processed by net2geojson.py with:
+ * - Lanes as Polygon geometries (buffered from centerlines)
+ * - Arrow features (triangles + stems) for traffic direction
+ * - Junction features as Polygons
+ * - laneType property on each lane feature
+ * - metadata.displayProperties for styling
+ * 
+ * Separates features by type for layered rendering.
+ */
 export function prepareSumoNetworkGeojson(
-  gj: NetworkFeatureCollection,
+  gj: NetworkFeatureCollection & { metadata?: { displayProperties?: DisplayProperties } },
 ): SumoNetworkData | null {
   try {
     if (!gj || gj.type !== "FeatureCollection" || !Array.isArray(gj.features))
       return null;
 
+    // Filter lane polygon features
     const laneFeatures = gj.features.filter((f) => {
-      if (
-        !f ||
-        !f.properties ||
-        f.properties.element !== "lane" ||
-        !f.geometry ||
-        f.geometry.type !== "LineString"
-      )
+      if (!f || !f.properties || f.properties.element !== "lane" || !f.geometry)
         return false;
-      const allow = (f.properties.allow || "").split(",").map((s) => s.trim());
+      if (f.geometry.type !== "Polygon") return false;
+      const allow = (f.properties.allow || "").split(",").map((s: string) => s.trim());
       return allow.includes("bus") || allow.includes("private");
     });
 
-    const junctionFeatures = gj.features
-      .filter((f) => {
-        if (
-          !f ||
-          !f.properties ||
-          f.properties.element !== "junction" ||
-          !f.geometry
-        )
-          return false;
-        const geom = f.geometry as any;
-        return (
-          geom.coordinates &&
-          Array.isArray(geom.coordinates) &&
-          geom.coordinates.length > 2
-        );
-      })
-      .map((f) => ({
-        ...f,
-        geometry: {
-          type: "Polygon" as const,
-          coordinates: [(f.geometry as any).coordinates],
-        },
-      }));
+    // Filter junction polygon features
+    const junctionFeatures = gj.features.filter((f) => {
+      if (!f || !f.properties || f.properties.element !== "junction" || !f.geometry)
+        return false;
+      return f.geometry.type === "Polygon";
+    });
 
-    const lanePolygonFeatures = laneFeatures
-      .map((f) => {
-        const width = (f.properties && f.properties.width) || 3.2;
-        const bufferedFeature = turf.buffer(f as any, width / 2, {
-          units: "meters",
-        }) as any;
+    // Filter arrow features (triangles and stems)
+    const arrowFeatures = gj.features.filter((f) => {
+      if (!f || !f.properties || !f.geometry) return false;
+      const element = f.properties.element;
+      return element === "arrow" || element === "arrow-stem";
+    });
 
-        if (!bufferedFeature) return null;
-
-        if (bufferedFeature.geometry.type === "MultiPolygon") {
-          let largestPolygonCoords: any = null;
-          let maxArea = 0;
-
-          bufferedFeature.geometry.coordinates.forEach((polyCoords: any) => {
-            const polygon = turf.polygon(polyCoords);
-            const area = turf.area(polygon);
-            if (area > maxArea) {
-              maxArea = area;
-              largestPolygonCoords = polyCoords;
-            }
-          });
-
-          if (largestPolygonCoords) {
-            bufferedFeature.geometry.type = "Polygon";
-            bufferedFeature.geometry.coordinates = largestPolygonCoords;
-          }
-        }
-
-        // preserve original lane properties on polygon for coloring/ids
-        bufferedFeature.properties = {
-          ...bufferedFeature.properties,
-          ...f.properties,
-        };
-        return bufferedFeature;
-      })
-      .filter((f): f is NonNullable<typeof f> => f !== null);
-
-    function buildArrowTriangles(
-      features: Feature<LineString, NetworkFeatureProperties>[],
-    ): NetworkFeatureCollection {
-      const size = 0.000025;
-      const width = size * 0.6;
-      const stemLength = size * 2;
-      const triFeatures: Feature[] = [];
-
-      for (const f of features) {
-        const coords = (f.geometry && f.geometry.coordinates) || [];
-        if (coords.length < 2) continue;
-
-        const p2 = coords[coords.length - 1];
-        const p1 = coords[coords.length - 2];
-        const dx = p2[0] - p1[0];
-        const dy = p2[1] - p1[1];
-        const len = Math.hypot(dx, dy) || 1;
-        const ux = dx / len;
-        const uy = dy / len;
-        const px = -uy;
-        const py = ux;
-
-        const tip = [p2[0] - ux * size, p2[1] - uy * size];
-        const stemBase = [tip[0] - ux * stemLength, tip[1] - uy * stemLength];
-        const left = [
-          tip[0] - ux * size + px * width,
-          tip[1] - uy * size + py * width,
-        ];
-        const right = [
-          tip[0] - ux * size - px * width,
-          tip[1] - uy * size - py * width,
-        ];
-
-        // Add triangle for arrowhead
-        triFeatures.push({
-          type: "Feature",
-          properties: f.properties,
-          geometry: {
-            type: "Polygon",
-            coordinates: [[tip, left, right, tip]],
-          },
-        });
-
-        // Add line for stem
-        triFeatures.push({
-          type: "Feature",
-          properties: { ...f.properties, element: "arrow-stem" },
-          geometry: {
-            type: "LineString",
-            coordinates: [stemBase, tip],
-          },
-        });
-      }
-
-      return { type: "FeatureCollection", features: triFeatures as any };
-    }
+    // Extract display properties from metadata (use defaults if not present)
+    const displayProperties = gj.metadata?.displayProperties || DEFAULT_DISPLAY_PROPERTIES;
 
     return {
-      lanes: { type: "FeatureCollection", features: lanePolygonFeatures },
-      arrows: buildArrowTriangles(
-        laneFeatures as Feature<LineString, NetworkFeatureProperties>[],
-      ),
+      lanes: { type: "FeatureCollection", features: laneFeatures },
+      arrows: { type: "FeatureCollection", features: arrowFeatures },
       junctions: { type: "FeatureCollection", features: junctionFeatures },
-    };
+      displayProperties,
+    } as SumoNetworkData;
   } catch (e) {
     console.error("Error preparing SUMO network geojson", e);
     return null;
@@ -160,24 +87,38 @@ export function prepareSumoNetworkGeojson(
 interface LaneColorOptions {
   selectedId: string | null;
   isClosed: boolean;
+  displayProperties?: DisplayProperties;
 }
 
+/**
+ * Get the fill color for a lane based on its properties and state.
+ * Uses laneType from the feature properties and displayProperties for colors.
+ */
 export function getDefaultLaneFillColor(
   props: NetworkFeatureProperties,
-  { selectedId, isClosed }: LaneColorOptions,
+  { selectedId, isClosed, displayProperties }: LaneColorOptions,
 ): [number, number, number, number] {
+  const colors = displayProperties?.lane || DEFAULT_DISPLAY_PROPERTIES.lane;
   const id = String((props && (props.id || props.osm_id)) || "");
 
-  if (selectedId && id === selectedId) return [255, 106, 0, 255];
-  if (isClosed) return [255, 0, 0, 255];
-  if (props && props.tunnel === "yes") return [0, 0, 255, 255];
+  // Priority: selected > closed > laneType
+  if (selectedId && id === selectedId) {
+    return colors.selectedFillColor;
+  }
+  if (isClosed) {
+    return colors.closedFillColor;
+  }
 
-  const allow = ((props && props.allow) || "").split(",").map((s) => s.trim());
-  if (allow.includes("bus") && !allow.includes("private"))
-    return [255, 255, 0, 255];
-  if (allow.includes("private")) return [150, 150, 150, 255];
-
-  return [0, 0, 0, 255];
+  // Use laneType from properties
+  switch (props?.laneType) {
+    case "tunnel":
+      return colors.tunnelFillColor;
+    case "bus":
+      return colors.busFillColor;
+    case "private":
+    default:
+      return colors.defaultFillColor;
+  }
 }
 
 interface BuildLayersOptions {
@@ -193,6 +134,10 @@ interface BuildLayersOptions {
   getHoveredId?: () => string | null;
 }
 
+/**
+ * Build deck.gl layers for rendering SUMO network data.
+ * Uses laneType from feature properties and display colors from networkData metadata.
+ */
 export function buildSumoNetworkLayers(
   networkData: SumoNetworkData | null,
   deck: any,
@@ -211,9 +156,8 @@ export function buildSumoNetworkLayers(
       getHoveredId,
     } = options;
 
-    function markingColor(): [number, number, number, number] {
-      return [255, 255, 255, 255];
-    }
+    // Get display properties from networkData or use defaults
+    const dp = networkData.displayProperties || DEFAULT_DISPLAY_PROPERTIES;
 
     const lanesLayer = new deck.GeoJsonLayer({
       id: "sumo-lanes",
@@ -229,16 +173,17 @@ export function buildSumoNetworkLayers(
         const props = f.properties || {};
         const isClosed = getClosedPredicate ? getClosedPredicate(props) : false;
         const selectedId = getSelectedId ? getSelectedId() : null;
-        return getDefaultLaneFillColor(props, { selectedId, isClosed });
+        return getDefaultLaneFillColor(props, { selectedId, isClosed, displayProperties: dp });
       },
       getLineColor: (f: any) => {
         if (getLaneColor) return getLaneColor(f, "line");
         const props = f.properties || {};
         const hoveredId = getHoveredId ? getHoveredId() : null;
         const id = String(props.id || props.osm_id || "");
-        return hoveredId && id === hoveredId
-          ? [0, 255, 255, 255]
-          : [0, 0, 0, 50];
+        if (hoveredId && id === hoveredId) {
+          return dp.lane.hoveredLineColor;
+        }
+        return dp.lane.defaultLineColor;
       },
       onHover,
       onClick,
@@ -254,10 +199,18 @@ export function buildSumoNetworkLayers(
       lineWidthUnits: "pixels",
       lineWidthMinPixels: 1,
       parameters: { depthTest: true },
-      getFillColor: (f: any) =>
-        f.properties.element === "arrow-stem" ? [0, 0, 0, 0] : markingColor(),
-      getLineColor: (f: any) =>
-        f.properties.element === "arrow-stem" ? markingColor() : [0, 0, 0, 0],
+      getFillColor: (f: any) => {
+        const props = f.properties || {};
+        // Arrow stems are transparent (rendered with line only)
+        if (props.element === "arrow-stem") return [0, 0, 0, 0];
+        return dp.arrow.fillColor;
+      },
+      getLineColor: (f: any) => {
+        const props = f.properties || {};
+        // Arrow heads don't have lines
+        if (props.element === "arrow") return [0, 0, 0, 0];
+        return dp["arrow-stem"].lineColor;
+      },
     });
 
     const junctionsLayer = new deck.GeoJsonLayer({
@@ -267,7 +220,7 @@ export function buildSumoNetworkLayers(
       stroked: false,
       filled: true,
       parameters: { depthTest: true },
-      getFillColor: [60, 60, 60, 255],
+      getFillColor: dp.junction.fillColor,
     });
 
     return [junctionsLayer, lanesLayer, arrowsLayer];
