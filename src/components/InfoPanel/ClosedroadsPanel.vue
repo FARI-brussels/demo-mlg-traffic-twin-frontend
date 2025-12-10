@@ -1,6 +1,38 @@
 <template>
-  <div class="panel bg-color-white p-sm rounded-sm">
+  <div class="panel ">
     <div class="panel-section">
+      <!-- Scenario Tabs -->
+      <div class="scenario-tabs">
+        <button
+          v-for="scenario in scenarios"
+          :key="scenario.id"
+          class="scenario-tab"
+          :class="{ active: scenario.id === activeScenarioId }"
+          @click="activeScenarioId = scenario.id"
+        >
+          <span class="scenario-name">{{ scenario.name }}</span>
+          <button
+            v-if="scenarios.length > 1"
+            class="scenario-delete"
+            type="button"
+            @click.stop="deleteScenario(scenario.id)"
+            aria-label="Delete scenario"
+          >
+            ×
+          </button>
+        </button>
+
+        <button
+          class="scenario-tab add-tab color-primary"
+          type="button"
+          @click="addScenario"
+          aria-label="Add scenario"
+          :disabled="scenarios.length >= 2"
+        >
+        <span class="color-primary">+</span>  
+        </button>
+      </div>
+
       <transition name="panel" mode="out-in">
         <div
           v-if="!selectedPreview && !isAlreadyClosed"
@@ -63,10 +95,11 @@
           <span class="closed-item-label">{{ item.label }}</span>
           <button
             @click="removeClosed(item.id)"
-            class="closed-item-remove"
+            class="closed-item-remove color-white"
             aria-label="Remove"
           >
-            <FIcon name="cross" color="white" width="12" height="12" />
+            <font-awesome-icon class="close-icon" :icon="['fas', 'xmark']" />
+            <!-- <FIcon name="cross" color="white" width="12" height="12" /> -->
           </button>
         </div>
       </transition-group>
@@ -107,11 +140,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed, onMounted, watch } from "vue";
 import { useAppStore } from "@/stores";
 import { useDeviations } from "@/composables/useDeviations";
 import { updateFcdFilterShape } from "@/utils/createFCDFilter";
-import type { ClosedRoad, NetworkFeatureProperties } from "@/types";
+import type {
+  ClosedRoad,
+  NetworkFeatureProperties,
+  ClosedRoadScenario,
+} from "@/types";
 import { FIcon } from "fari-component-library";
 
 const props = defineProps<{
@@ -122,12 +159,44 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "closed-roads-changed": [closedRoads: ClosedRoad[]];
+  "scenarios-changed": [scenarios: ClosedRoadScenario[], activeId: string];
   deselect: [];
 }>();
 
 const store = useAppStore();
 const deviations = useDeviations();
-const closedRoads = ref<ClosedRoad[]>([]);
+
+const scenarios = ref<ClosedRoadScenario[]>([
+  {
+    id: "scenario-1",
+    name: "Scenario 1",
+    closedRoads: [],
+  },
+]);
+const activeScenarioId = ref<string>("scenario-1");
+
+const activeScenario = computed(() =>
+  scenarios.value.find((s) => s.id === activeScenarioId.value) ??
+  scenarios.value[0],
+);
+
+const closedRoads = computed<ClosedRoad[]>({
+  get() {
+    return activeScenario.value?.closedRoads ?? [];
+  },
+  set(value) {
+    if (!activeScenario.value) return;
+    activeScenario.value.closedRoads = value;
+    updateFilterAndEmit();
+  },
+});
+
+// Watch for network changes and reload deviations
+watch(() => store.netData, async (newNetData) => {
+  if (newNetData) {
+    await loadDeviationsForNetwork();
+  }
+}, { immediate: false });
 
 const selectedPreview = computed(() => {
   if (!props.selectedId || !props.selectedProps || !store.netData) return null;
@@ -135,7 +204,7 @@ const selectedPreview = computed(() => {
   const laneId = props.selectedId;
   const baseEdgeId = laneId.replace(/_(\d+)$/, "");
 
-  const edgeFeature = store.netData.features.find((f) => {
+  const edgeFeature = store.netData.features.find((f: any) => {
     const fid = String(f.properties?.id || f.properties?.osm_id || "");
     return fid === baseEdgeId;
   });
@@ -161,6 +230,33 @@ const isAlreadyClosed = computed(() =>
     : false,
 );
 
+function addScenario() {
+  const index = scenarios.value.length + 1;
+  const id = `scenario-${index}`;
+  scenarios.value.push({
+    id,
+    name: `Scenario ${index}`,
+    closedRoads: [],
+  });
+  activeScenarioId.value = id;
+  emitScenarios();
+}
+
+function deleteScenario(id: string) {
+  if (scenarios.value.length <= 1) return;
+
+  const idx = scenarios.value.findIndex((s) => s.id === id);
+  if (idx === -1) return;
+
+  const wasActive = activeScenarioId.value === id;
+  scenarios.value.splice(idx, 1);
+
+  if (wasActive) {
+    activeScenarioId.value = scenarios.value[0]?.id ?? null;
+  }
+  emitScenarios();
+}
+
 function formatHighway(type: string) {
   return type
     .split("_")
@@ -174,7 +270,7 @@ function addSelected() {
   const laneId = props.selectedId;
   const baseEdgeId = laneId.replace(/_(\d+)$/, "");
 
-  const edgeFeature = store.netData.features.find((f) => {
+  const edgeFeature = store.netData.features.find((f: any) => {
     const fid = String(f.properties?.id || f.properties?.osm_id || "");
     return fid === baseEdgeId;
   });
@@ -193,10 +289,16 @@ function removeClosed(id: string) {
   updateFilterAndEmit();
 }
 
+function emitScenarios() {
+  emit("scenarios-changed", scenarios.value, activeScenarioId.value);
+  store.setClosedRoadScenarios(scenarios.value, activeScenarioId.value);
+}
+
 function updateFilterAndEmit() {
   const filterShape = updateFcdFilterShape(store.netData, closedRoads.value);
   store.setFcdFilterShape(filterShape);
   emit("closed-roads-changed", closedRoads.value);
+  emitScenarios();
 }
 
 async function handleGetDeviations() {
@@ -209,14 +311,44 @@ async function handleGetDeviations() {
   updateFilterAndEmit();
 }
 
-onMounted(async () => await handleGetDeviations());
+const loading = ref(false);
 
-defineExpose({ closedRoads, deviations });
+async function loadDeviationsForNetwork() {
+  loading.value = true;
+  // Reset all scenarios on network change
+  scenarios.value = [
+    {
+      id: "scenario-1",
+      name: "Scenario 1",
+      closedRoads: [],
+    },
+  ];
+  activeScenarioId.value = "scenario-1";
+
+  const newDeviations = await deviations.getCurrentDeviations([]);
+  if (newDeviations.length) {
+    // Pre-fill the first scenario with deviations
+    scenarios.value[0].closedRoads = newDeviations;
+    updateFilterAndEmit();
+  }
+    loading.value = false;
+}
+
+onMounted(async () => await loadDeviationsForNetwork());
+
+defineExpose({ 
+  closedRoads, 
+  deviations, 
+  loading,
+  scenarios,
+  activeScenarioId,
+  });
 </script>
 
 <style scoped>
 .panel {
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+  /* box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1); */
+  padding-bottom: 3rem;
 }
 
 .panel > * + * {
@@ -278,11 +410,13 @@ defineExpose({ closedRoads, deviations });
   border-radius: 0.75rem;
   padding: 0.5rem 1rem;
   transition: all 0.2s ease;
+  justify-content: space-between;
 }
 
 .closed-item-remove {
   background: transparent;
 }
+
 
 .closed-item.is-selected {
   outline: 2px solid #fff;
@@ -299,6 +433,55 @@ defineExpose({ closedRoads, deviations });
   min-height: 60px;
   position: relative;
   overflow: hidden;
+}
+
+.scenario-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.scenario-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(0, 0, 0, 0.15);
+  color: #fff;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.scenario-tab.active {
+  background: #2563eb;
+  border-color: #93c5fd;
+}
+
+.scenario-tab.add-tab {
+  font-weight: 700;
+  background: transparent;
+  border-style: dashed;
+  font-size: 1.5rem;
+}
+
+.scenario-name {
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scenario-delete {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
 }
 
 /* .placeholder,
@@ -371,4 +554,11 @@ defineExpose({ closedRoads, deviations });
 .spinner circle {
   stroke: #fff;
 }
+
+
+.sidebar.expanded {
+  width: 35%;
+  min-width: 20rem;
+}
+
 </style>

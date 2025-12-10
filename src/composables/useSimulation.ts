@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import { useRouter } from "vue-router";
 import { useAppStore } from "@/stores";
 import { useFileOperations } from "./useFileOperations";
@@ -293,10 +293,17 @@ export function useSimulation() {
     }
   }
 
+  const isLoadingAnalysis = computed(() => {
+  return loadingStatus.value.includes("analysis") || 
+         loadingStatus.value.includes("Parsing") ||
+         loadingStatus.value.includes("Loading");
+});
+
   return {
     loading,
     error,
     loadingStatus,
+    isLoadingAnalysis,
     runSimulation,
     loadPrecomputedSimulation,
     clearCache,
