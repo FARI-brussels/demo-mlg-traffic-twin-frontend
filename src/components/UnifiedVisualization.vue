@@ -80,11 +80,13 @@ function loadTrips() {
 }
 
 // Animation controller (no-op update function since child components react to prop changes)
+// Pass refs so animation controller can react to time range changes from loaded data
 const animation = useAnimationController(
-  tripData.minTime.value,
-  tripData.maxTime.value,
+  tripData.minTime,
+  tripData.maxTime,
   () => {}, // Child components watch currentTime and update automatically
 );
+
 
 // Memoized bounding box calculation - only recalculates when network data changes
 let cachedBounds: [number, number] | null = null;
