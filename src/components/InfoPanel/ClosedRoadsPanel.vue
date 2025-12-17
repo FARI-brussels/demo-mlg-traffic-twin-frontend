@@ -1,6 +1,38 @@
 <template>
-  <div class="panel bg-color-white p-sm rounded-sm">
+  <div class="panel ">
     <div class="panel-section">
+      <!-- Scenario Tabs -->
+      <div class="scenario-tabs">
+        <button
+          v-for="scenario in scenarios"
+          :key="scenario.name"
+          class="scenario-tab"
+          :class="{ active: scenario.name === activeScenarioName }"
+          @click="activeScenarioName = scenario.name"
+        >
+          <span class="scenario-name">{{ scenario.name }}</span>
+          <button
+            v-if="scenarios.length > 1"
+            class="scenario-delete"
+            type="button"
+            @click.stop="deleteScenario(scenario.name)"
+            aria-label="Delete scenario"
+          >
+            ×
+          </button>
+        </button>
+
+        <button
+          class="scenario-tab add-tab color-primary"
+          type="button"
+          @click="addScenario"
+          aria-label="Add scenario"
+          :disabled="scenarios.length >= 5"
+        >
+        <span class="color-primary">+</span>  
+        </button>
+      </div>
+
       <transition name="panel" mode="out-in">
         <div
           v-if="!selectedPreview && !isAlreadyClosed"
@@ -63,10 +95,11 @@
           <span class="closed-item-label">{{ item.label }}</span>
           <button
             @click="removeClosed(item.id)"
-            class="closed-item-remove"
+            class="closed-item-remove color-white"
             aria-label="Remove"
           >
-            <FIcon name="cross" color="white" width="12" height="12" />
+            <font-awesome-icon class="close-icon" :icon="['fas', 'xmark']" />
+            <!-- <FIcon name="cross" color="white" width="12" height="12" /> -->
           </button>
         </div>
       </transition-group>
@@ -107,11 +140,15 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from "vue";
+import { ref, computed } from "vue";
 import { useAppStore } from "@/stores";
 import { useDeviations } from "@/composables/useDeviations";
 import { updateFcdFilterShape } from "@/utils/createFCDFilter";
-import type { ClosedRoad, NetworkFeatureProperties } from "@/types";
+import type {
+  ClosedRoad,
+  NetworkFeatureProperties,
+  SimulationScenarioInput,
+} from "@/types";
 import { FIcon } from "fari-component-library";
 
 const props = defineProps<{
@@ -122,20 +159,46 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "closed-roads-changed": [closedRoads: ClosedRoad[]];
+  "scenarios-changed": [scenarios: SimulationScenarioInput[], activeName: string];
   deselect: [];
 }>();
 
 const store = useAppStore();
 const deviations = useDeviations();
-const closedRoads = ref<ClosedRoad[]>([]);
+
+// Source of truth lives in the store; this panel edits it directly.
+const scenarios = computed(() => store.closedRoadScenarios);
+const activeScenarioName = ref<string>(
+  store.activeClosedRoadScenarioName ?? store.closedRoadScenarios?.[0]?.name ?? "scenario_1",
+);
+
+const activeScenario = computed(() =>
+  scenarios.value.find((s) => s.name === activeScenarioName.value) ??
+  scenarios.value[0],
+);
+
+const closedRoads = computed<ClosedRoad[]>({
+  get() {
+    const edges = activeScenario.value?.closed_edges ?? [];
+    if (!Array.isArray(edges)) return [];
+    return edges.map((id) => ({ id: String(id), label: String(id) }));
+  },
+  set(value) {
+    if (!activeScenario.value) return;
+    const unique = [...new Set(value.map((x) => String(x.id || "").replace(/_(\d+)$/, "")))]
+      .filter(Boolean);
+    activeScenario.value.closed_edges = unique;
+    updateFilterAndEmit();
+  },
+});
 
 const selectedPreview = computed(() => {
-  if (!props.selectedId || !props.selectedProps || !store.netData) return null;
+  if (!props.selectedId || !props.selectedProps || !store.networkFeatures) return null;
 
   const laneId = props.selectedId;
   const baseEdgeId = laneId.replace(/_(\d+)$/, "");
 
-  const edgeFeature = store.netData.features.find((f) => {
+  const edgeFeature = store.networkFeatures.features.find((f: any) => {
     const fid = String(f.properties?.id || f.properties?.osm_id || "");
     return fid === baseEdgeId;
   });
@@ -161,6 +224,32 @@ const isAlreadyClosed = computed(() =>
     : false,
 );
 
+function addScenario() {
+  const index = scenarios.value.length + 1;
+  let name = `scenario_${index}`;
+  while (scenarios.value.some((s) => s.name === name)) {
+    name = `scenario_${Math.floor(Math.random() * 1e6)}`;
+  }
+  scenarios.value.push({ name, description: `Scenario ${index}`, closed_edges: [] });
+  activeScenarioName.value = name;
+  emitScenarios();
+}
+
+function deleteScenario(name: string) {
+  if (scenarios.value.length <= 1) return;
+
+  const idx = scenarios.value.findIndex((s) => s.name === name);
+  if (idx === -1) return;
+
+  const wasActive = activeScenarioName.value === name;
+  scenarios.value.splice(idx, 1);
+
+  if (wasActive) {
+    activeScenarioName.value = scenarios.value[0]?.name ?? null;
+  }
+  emitScenarios();
+}
+
 function formatHighway(type: string) {
   return type
     .split("_")
@@ -169,34 +258,42 @@ function formatHighway(type: string) {
 }
 
 function addSelected() {
-  if (!props.selectedId || !store.netData || isAlreadyClosed.value) return;
+  if (!props.selectedId || !store.networkFeatures || isAlreadyClosed.value) return;
 
   const laneId = props.selectedId;
   const baseEdgeId = laneId.replace(/_(\d+)$/, "");
-
-  const edgeFeature = store.netData.features.find((f) => {
-    const fid = String(f.properties?.id || f.properties?.osm_id || "");
-    return fid === baseEdgeId;
-  });
-
-  const name = edgeFeature?.properties?.name ?? props.selectedProps?.name ?? "";
-  const label = name ? `${name} (${laneId})` : laneId;
-
-  closedRoads.value = [...closedRoads.value, { id: baseEdgeId, label }];
+  // The edge name are no longer in the response from the backend, we can see later if we want to bring them back
+  closedRoads.value = [...closedRoads.value, { id: baseEdgeId, label: baseEdgeId }];
 
   emit("deselect");
-  updateFilterAndEmit();
 }
 
 function removeClosed(id: string) {
   closedRoads.value = closedRoads.value.filter((x) => x.id !== id);
-  updateFilterAndEmit();
+}
+
+function emitScenarios() {
+  emit("scenarios-changed", scenarios.value, activeScenarioName.value);
+  store.setClosedRoadScenarios(scenarios.value, activeScenarioName.value);
 }
 
 function updateFilterAndEmit() {
-  const filterShape = updateFcdFilterShape(store.netData, closedRoads.value);
+  //Using all closed edge to calculate a single fcd, might change that later
+  const allClosedEdges = [
+    ...new Set(
+      (scenarios.value || [])
+        .flatMap((s) => (Array.isArray(s.closed_edges) ? s.closed_edges : []))
+        .map((id) => String(id ?? "").replace(/_(\d+)$/, ""))
+        .filter(Boolean),
+    ),
+  ];
+  const filterShape = updateFcdFilterShape(
+    store.networkFeatures,
+    allClosedEdges.map((id) => ({ id, label: id })),
+  );
   store.setFcdFilterShape(filterShape);
   emit("closed-roads-changed", closedRoads.value);
+  emitScenarios();
 }
 
 async function handleGetDeviations() {
@@ -206,17 +303,24 @@ async function handleGetDeviations() {
   if (!newDeviations.length) return;
 
   closedRoads.value = [...closedRoads.value, ...newDeviations];
-  updateFilterAndEmit();
 }
 
-onMounted(async () => await handleGetDeviations());
+// Expose a simple boolean for parent badges/indicators
+const loading = computed(() => deviations.loading.value);
 
-defineExpose({ closedRoads, deviations });
+defineExpose({ 
+  closedRoads, 
+  deviations, 
+  loading,
+  scenarios,
+  activeScenarioName,
+  });
 </script>
 
 <style scoped>
 .panel {
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+  /* box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1); */
+  padding-bottom: 3rem;
 }
 
 .panel > * + * {
@@ -278,11 +382,13 @@ defineExpose({ closedRoads, deviations });
   border-radius: 0.75rem;
   padding: 0.5rem 1rem;
   transition: all 0.2s ease;
+  justify-content: space-between;
 }
 
 .closed-item-remove {
   background: transparent;
 }
+
 
 .closed-item.is-selected {
   outline: 2px solid #fff;
@@ -299,6 +405,55 @@ defineExpose({ closedRoads, deviations });
   min-height: 60px;
   position: relative;
   overflow: hidden;
+}
+
+.scenario-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.scenario-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: rgba(0, 0, 0, 0.15);
+  color: #fff;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.scenario-tab.active {
+  background: #2563eb;
+  border-color: #93c5fd;
+}
+
+.scenario-tab.add-tab {
+  font-weight: 700;
+  background: transparent;
+  border-style: dashed;
+  font-size: 1.5rem;
+}
+
+.scenario-name {
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scenario-delete {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
 }
 
 /* .placeholder,
@@ -371,4 +526,11 @@ defineExpose({ closedRoads, deviations });
 .spinner circle {
   stroke: #fff;
 }
+
+
+.sidebar.expanded {
+  width: 35%;
+  min-width: 20rem;
+}
+
 </style>

@@ -16,6 +16,11 @@
     "@deck.gl/mapbox": "^9.0.0",
     "@deck.gl/mesh-layers": "^9.0.0",
     "@fari-brussels/style": "^1.0.4",
+    "@fortawesome/fontawesome-svg-core": "^7.1.0",
+    "@fortawesome/free-brands-svg-icons": "^7.1.0",
+    "@fortawesome/free-regular-svg-icons": "^7.1.0",
+    "@fortawesome/free-solid-svg-icons": "^7.1.0",
+    "@fortawesome/vue-fontawesome": "^3.1.2",
     "@loaders.gl/gltf": "^4.2.0",
     "@turf/turf": "^7.2.0",
     "@vue/devtools": "^8.0.3",
@@ -40,5 +45,6 @@
     "typescript": "^5.4.5",
     "vite": "^6.4.1",
     "vue-tsc": "^2.0.19"
-  }
+  },
+  "packageManager": "pnpm@10.22.0+sha512.bf049efe995b28f527fd2b41ae0474ce29186f7edcb3bf545087bd61fbbebb2bf75362d1307fda09c2d288e1e499787ac12d4fcb617a974718a6051f2eee741c"
 }

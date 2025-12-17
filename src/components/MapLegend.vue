@@ -1,9 +1,8 @@
 <template>
-  <div class="legend bg-color-white p-xs rounded-md">
-    <h4 class="legend-title">Legend</h4>
+  <div class="legend p-sm rounded-sm">
     <div class="legend-items">
       <div class="legend-item">
-        <span class="legend-color legend-color-bus"></span>
+        <span class="legend-color  legend-color-bus"></span>
         <span>Bus/taxi lane</span>
       </div>
       <div class="legend-item">
@@ -20,25 +19,17 @@
 
 <style scoped lang="scss">
 .legend {
-  position: absolute;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  opacity: 0.95;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  z-index: 5;
-}
-
-.legend-title {
-  margin: 0 0 8px 0;
-  font-size: 14px;
-  font-weight: 600;
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.1);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(5px);
+  border: 1px solid rgba(255, 255, 255, 0.3)
 }
 
 .legend-items {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: .5rem;
   font-size: 13px;
 }
 
@@ -51,19 +42,19 @@
 .legend-color {
   display: inline-block;
   width: 18px;
-  height: 12px;
-  border: 1px solid #ccc;
+  height: 18px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+
+  &-bus {
+    background: #fff000;
+  }
+  &-tunnel {
+    background: #0068ff;
+  }
+  &-closed {
+    background: #ff0000;
+  }
 }
 
-.legend-color-bus {
-  background: #fff000;
-}
-
-.legend-color-tunnel {
-  background: #0068ff;
-}
-
-.legend-color-closed {
-  background: #ff0000;
-}
 </style>

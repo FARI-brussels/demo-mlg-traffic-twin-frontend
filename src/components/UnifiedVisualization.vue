@@ -24,79 +24,6 @@
       :initialCamera="cameraState"
       @update:camera="handleCameraUpdate"
     />
-
-    <!-- Controls Overlay -->
-    <!-- <div
-      id="controls"
-      style="
-        position: absolute;
-        top: 12px;
-        left: 12px;
-        z-index: 10;
-        background: rgba(255, 255, 255, 0.9);
-        border-radius: 8px;
-        padding: 10px 12px;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-        min-width: 320px;
-      "
-    > -->
-    <!-- 2D/3D Toggle -->
-    <!-- <div
-        class="row"
-        style="
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          margin: 6px 0;
-          padding-bottom: 8px;
-          border-bottom: 1px solid #ddd;
-        "
-      >
-        <label for="mode">Mode</label>
-        <select id="mode" v-model="mode">
-          <option value="2d">2D</option>
-          <option value="3d">3D</option>
-        </select>
-      </div> -->
-
-    <!-- Playback Controls -->
-    <!-- <div
-        class="row"
-        style="display: flex; align-items: center; gap: 8px; margin: 6px 0"
-      >
-        <button @click="animation.play()">Play</button>
-        <button @click="animation.pause()">Pause</button>
-        <label for="speed">Speed</label>
-        <select id="speed" v-model.number="animation.speed.value">
-          <option :value="0.5">0.5x</option>
-          <option :value="1">1x</option>
-          <option :value="2">2x</option>
-          <option :value="5">5x</option>
-          <option :value="10">10x</option>
-          <option :value="30">30x</option>
-          <option :value="60">60x</option>
-        </select>
-      </div> -->
-
-    <!-- Time Control -->
-    <!-- <div
-        class="row"
-        style="display: flex; align-items: center; gap: 8px; margin: 6px 0"
-      >
-        <label for="time">Time</label>
-        <input
-          id="time"
-          type="range"
-          :min="tripData.minTime.value"
-          :max="tripData.maxTime.value"
-          step="0.1"
-          v-model.number="animation.currentTime.value"
-        />
-        <div style="min-width: 64px; text-align: right">
-          {{ animation.currentTime.value.toFixed(1) }} s
-        </div>
-      </div> -->
-    <!-- </div> -->
   </div>
 </template>
 
@@ -123,13 +50,8 @@ const Visualization3D = defineAsyncComponent(
 );
 
 const props = defineProps<{
-  dataset: "with" | "without";
+  dataset: string;
   mode: "2D" | "3D";
-  // animationSettings: {
-  //   isPlaying: boolean;
-  //   speed: 0.5 | 1 | 2 | 5 | 10 | 30 | 60;
-  //   currentTime: number;
-  // };
 }>();
 
 const animationSettings = defineModel<{
@@ -138,10 +60,6 @@ const animationSettings = defineModel<{
   currentTime: number;
 }>("animationSettings", { required: true });
 
-// const emit = defineEmits<{
-//   "update:animationSettings": [value: typeof props.animationSettings];
-//   "update:timeRange": [range: { min: number; max: number }];
-// }>();
 const emit = defineEmits<{
   "update:timeRange": [range: { min: number; max: number }];
 }>();
@@ -149,11 +67,11 @@ const emit = defineEmits<{
 const store = useAppStore();
 const tripData = useTripData();
 
-// UI State
-// const mode = ref<"2d" | "3d">("2d");
-
-// Shared camera state for persistence across mode switches
 const cameraState = ref<CameraState | undefined>(undefined);
+const hasInitializedTime = ref(false);
+const desiredTime = ref<number | null>(null);
+const loadingTrips = ref(false);
+let loadTripsReqId = 0;
 
 function handleCameraUpdate(camera: CameraState) {
   cameraState.value = camera;
@@ -161,20 +79,60 @@ function handleCameraUpdate(camera: CameraState) {
 
 // Load trips data
 function loadTrips() {
-  const dataObj = props.dataset === "with" ? store.tripsWith : store.tripsWout;
-  tripData.loadTripsFromData(dataObj);
+  const dataset = String(props.dataset || "");
+  const raw = store.rawTripsJsonByScenario?.[dataset];
+
+  loadTripsReqId += 1;
+  const reqId = loadTripsReqId;
+
+  if (!raw) {
+    tripData.loadTripsFromData(null);
+    return;
+  }
+
+  loadingTrips.value = true;
+
+  const parseAndApply = () => {
+    if (reqId !== loadTripsReqId) return;
+    try {
+      const parsed = JSON.parse(raw);
+      tripData.loadTripsFromData(parsed);
+    } catch {
+      tripData.loadTripsFromData(null);
+    } finally {
+      if (reqId === loadTripsReqId) loadingTrips.value = false;
+    }
+  };
+
+  if (window.requestIdleCallback) {
+    // Important: parsing can get starved if the app is constantly animating.
+    // Use a timeout so vehicles still appear even under continuous rendering.
+    window.requestIdleCallback(() => parseAndApply(), { timeout: 500 });
+  } else {
+    setTimeout(() => parseAndApply(), 0);
+  }
 }
 
 // Animation controller (no-op update function since child components react to prop changes)
+// Pass refs so animation controller can react to time range changes from loaded data
 const animation = useAnimationController(
-  tripData.minTime.value,
-  tripData.maxTime.value,
+  tripData.minTime,
+  tripData.maxTime,
   () => {}, // Child components watch currentTime and update automatically
 );
 
-// Calculate initial map center
-const initialCenter = computed((): [number, number] => {
-  if (store.netData && Array.isArray(store.netData.features)) {
+
+// Memoized bounding box calculation - only recalculates when network data changes
+let cachedBounds: [number, number] | null = null;
+let lastNetworkFeatures: any = null;
+
+function calculateBounds(): [number, number] {
+  // Return cached value if network data hasn't changed
+  if (cachedBounds && lastNetworkFeatures === store.networkFeatures) {
+    return cachedBounds;
+  }
+
+  if (store.networkFeatures && Array.isArray(store.networkFeatures.features)) {
     let minX = Infinity,
       minY = Infinity,
       maxX = -Infinity,
@@ -193,13 +151,16 @@ const initialCenter = computed((): [number, number] => {
       }
     }
 
-    for (const f of store.netData.features) {
+    for (const f of store.networkFeatures.features) {
       const g = f && f.geometry;
       if (g && "coordinates" in g) visitCoords((g as any).coordinates);
     }
 
     if (isFinite(minX) && isFinite(minY) && isFinite(maxX) && isFinite(maxY)) {
-      return [(minX + maxX) / 2, (minY + maxY) / 2];
+      const result: [number, number] = [(minX + maxX) / 2, (minY + maxY) / 2];
+      cachedBounds = result;
+      lastNetworkFeatures = store.networkFeatures;
+      return result;
     }
   }
 
@@ -207,13 +168,20 @@ const initialCenter = computed((): [number, number] => {
     tripData.trips.value.length > 0 &&
     tripData.trips.value[0].path.length > 0
   ) {
-    return [
+    const result: [number, number] = [
       tripData.trips.value[0].path[0][0],
       tripData.trips.value[0].path[0][1],
     ];
+    cachedBounds = result;
+    return result;
   }
 
   return [4.3667, 50.8219]; // Brussels default
+}
+
+// Calculate initial map center
+const initialCenter = computed((): [number, number] => {
+  return calculateBounds();
 });
 
 // ===== LIFECYCLE =====
@@ -223,57 +191,17 @@ onMounted(() => {
   animation.start();
 });
 
-onBeforeUnmount(() => {
-  animation.stop();
-});
-
-// ===== WATCHERS =====
-
-// watch(
-//   () => props.dataset,
-//   () => {
-//     loadTrips();
-//   },
-// );
-
-// watch( () => props.mode, () => {
-//   animation.stop();
-//   setTimeout(() => {
-//     animation.start();
-//   }, 150);
-// });
-
-// watch(
-//   () => props.animationSettings.isPlaying,
-//   (isPlaying) => {
-//     if (isPlaying) {
-//       animation.play();
-//     } else {
-//       animation.pause();
-//     }
-//   },
-//   { immediate: true }
-// );
-
-// watch(
-//   () => props.animationSettings.speed,
-//   (speed) => {
-//     animation.speed.value = speed;
-//   },
-//   { immediate: true }
-// );
-
-onMounted(() => {
-  loadTrips();
-  animation.start();
-});
-
-onBeforeUnmount(() => {
-  animation.stop();
-});
+onBeforeUnmount(animation.stop);
 
 // === DATASET CHANGE ===
-watch(() => props.dataset, loadTrips);
+watch(
+  () => props.dataset,
+  () => {
+    // Preserve current playback time across scenario switches
+    desiredTime.value = animationSettings.value.currentTime;
+    loadTrips();
+  },
+);
 
 // === MODE CHANGE ===
 watch(
@@ -314,8 +242,20 @@ watch(
   ([min, max]) => {
     if (min != null && max != null) {
       emit("update:timeRange", { min, max });
-      // Reset to start
-      animationSettings.value.currentTime = min;
+
+      const clamp = (v: number) => Math.max(min, Math.min(max, v));
+      if (!hasInitializedTime.value) {
+        // First load: start at min
+        animationSettings.value.currentTime = min;
+        animation.currentTime.value = min;
+        hasInitializedTime.value = true;
+      } else {
+        // Dataset switch: keep same timestamp (clamped to new range)
+        const target = desiredTime.value ?? animationSettings.value.currentTime;
+        const nextTime = clamp(target);
+        animationSettings.value.currentTime = nextTime;
+        animation.currentTime.value = nextTime;
+      }
     }
   },
   { immediate: true },

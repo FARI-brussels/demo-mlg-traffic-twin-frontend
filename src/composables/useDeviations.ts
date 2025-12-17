@@ -18,7 +18,7 @@ export function useDeviations() {
     error.value = "";
 
     try {
-      const res = await fetch("http://localhost:8000/get_current_deviations");
+      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/get_current_deviations`);
       if (!res.ok) {
         const details = await readBackendError(res);
         throw new Error(details);
@@ -32,18 +32,23 @@ export function useDeviations() {
 
       try {
         if (
-          store.netData &&
-          Array.isArray(store.netData.features) &&
+          store.networkFeatures &&
+          Array.isArray(store.networkFeatures.features) &&
           gj &&
           Array.isArray(gj.features)
         ) {
-          const netIds = new Set(
-            store.netData.features
-              .map((f) =>
-                f && f.properties
-                  ? String(f.properties.id || f.properties.osm_id || "")
-                  : "",
-              )
+          // Build a set of edge IDs from the network features
+          // Lanes have edgeId property, or we can extract it from lane ID (e.g., "edge_0" -> "edge")
+          const netEdgeIds = new Set(
+            store.networkFeatures.features
+              .map((f) => {
+                if (!f || !f.properties) return "";
+                // Use edgeId if available (preferred)
+                if (f.properties.edgeId) return String(f.properties.edgeId);
+                // Fallback: extract edge ID from lane ID by removing _N suffix
+                const id = String(f.properties.id || f.properties.osm_id || "");
+                return id.replace(/_\d+$/, "");
+              })
               .filter((id) => id),
           );
 
@@ -52,7 +57,7 @@ export function useDeviations() {
               f && f.properties ? String(f.properties.edge_id || "") : "";
             if (
               eid &&
-              netIds.has(eid) &&
+              netEdgeIds.has(eid) &&
               !closedRoads.find((x) => x.id === eid)
             ) {
               const label = f.properties.location_fr

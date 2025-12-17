@@ -9,7 +9,7 @@ import { useVisualizationLayers } from "@/composables/useVisualizationLayers";
 import type { DeckGLInstance, Trip, CameraState } from "@/types";
 
 const props = defineProps<{
-  dataset: "with" | "without";
+  dataset: string;
   currentTime: number;
   trips: Trip[];
   closedEdges: string[];
@@ -32,21 +32,34 @@ const { createNetworkLayers, createBaseMapLayer, createVehicleLayer } =
 
 const mapContainer = ref<HTMLElement | null>(null);
 let deckgl: DeckGLInstance | null = null;
+let lastNetworkUpdate = 0;
+let cachedNetworkLayers: any[] = [];
 
 function makeLayers(): any[] {
   const baseMap = createBaseMapLayer(window.deck);
   const layers: any[] = [baseMap];
 
-  if (store.sumoNetworkData) {
-    const networkLayers = createNetworkLayers({
-      sumoNetworkData: store.sumoNetworkData,
+  // Cache network layers - only recreate when necessary
+  const needsNetworkUpdate = 
+    store.networkData && 
+    (cachedNetworkLayers.length === 0 || 
+     lastNetworkUpdate !== store.networkData);
+
+  if (needsNetworkUpdate) {
+    cachedNetworkLayers = createNetworkLayers({
+      sumoNetworkData: store.networkData,
       closedEdges: props.closedEdges,
-      showClosed: props.dataset === "with",
+      showClosed: Array.isArray(props.closedEdges) && props.closedEdges.length > 0,
       deck: window.deck,
     });
-    layers.push(...networkLayers);
+    lastNetworkUpdate = store.networkData as any;
+  }
+  
+  if (cachedNetworkLayers.length > 0) {
+    layers.push(...cachedNetworkLayers);
   }
 
+  // Vehicle layer needs to update every frame, but uses updateTriggers
   const vehicleLayer = createVehicleLayer(
     window.deck,
     props.trips,
@@ -62,6 +75,11 @@ function makeLayers(): any[] {
 function updateLayers() {
   if (!deckgl) return;
   deckgl.setProps({ layers: makeLayers() });
+}
+
+function invalidateNetworkCache() {
+  cachedNetworkLayers = [];
+  lastNetworkUpdate = 0;
 }
 
 function init() {
@@ -106,6 +124,7 @@ function cleanup() {
 onMounted(init);
 onBeforeUnmount(cleanup);
 
+// Only update vehicle positions on time change (most frequent)
 watch(
   () => props.currentTime,
   () => {
@@ -113,18 +132,21 @@ watch(
   },
 );
 
+// Invalidate cache when dataset changes
 watch(
   () => props.dataset,
   () => {
+    invalidateNetworkCache();
     updateLayers();
   },
 );
 
+// Invalidate cache when closed edges change (shallow watch is enough)
 watch(
   () => props.closedEdges,
   () => {
+    invalidateNetworkCache();
     updateLayers();
   },
-  { deep: true },
 );
 </script>

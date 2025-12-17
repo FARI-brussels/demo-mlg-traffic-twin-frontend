@@ -8,15 +8,17 @@ import { useAppStore } from "@/stores";
 import { useVisualizationLayers } from "@/composables/useVisualizationLayers";
 import type { MapboxOverlayInstance, VehiclePosition, Trip, CameraState } from "@/types";
 
+// Correct imports for deck.gl v9 + Vite
+import mapboxgl, { NavigationControl } from "mapbox-gl";
+import { MapboxOverlay } from "@deck.gl/mapbox";           // Correct path in v9
+import { ScenegraphLayer } from "@deck.gl/mesh-layers";
+
 const props = defineProps<{
-  dataset: "with" | "without";
+  dataset: string;
   currentTime: number;
   trips: Trip[];
   closedEdges: string[];
-  interpolateSample: (
-    trip: Trip,
-    time: number,
-  ) => { pos: [number, number]; angle: number } | null;
+  interpolateSample: (trip: Trip, time: number) => { pos: [number, number]; angle: number } | null;
   initialCenter: [number, number];
   initialCamera?: CameraState;
 }>();
@@ -29,7 +31,7 @@ const store = useAppStore();
 const mapContainer = ref<HTMLElement | null>(null);
 const { createNetworkLayers } = useVisualizationLayers();
 
-// Vehicle car assignments
+// Persistent car model assignment
 const vehicleCarAssignments = new Map<string, number>();
 
 let map: mapboxgl.Map | null = null;
@@ -37,34 +39,27 @@ let deckOverlay: MapboxOverlayInstance | null = null;
 
 function getVehiclesData(): Record<number, VehiclePosition[]> {
   const vehiclesByCarModel: Record<number, VehiclePosition[]> = {
-    1: [],
-    2: [],
-    3: [],
-    4: [],
-    5: [],
-    6: [],
-    7: [],
+    1: [], 2: [], 3: [], 4: [], 5: [], 6: [], 7: [],
   };
 
   props.trips.forEach((trip) => {
     const sample = props.interpolateSample(trip, props.currentTime);
-    if (sample) {
-      const [lon, lat] = sample.pos;
-      const elevation = 0;
+    if (!sample) return;
 
-      if (!vehicleCarAssignments.has(trip.id)) {
-        const carNumber = Math.floor(Math.random() * 7) + 1;
-        vehicleCarAssignments.set(trip.id, carNumber);
-      }
+    const [lon, lat] = sample.pos;
+    const elevation = 0;
 
-      const carNumber = vehicleCarAssignments.get(trip.id)!;
-
-      vehiclesByCarModel[carNumber].push({
-        position: [lon, lat, elevation],
-        angle: sample.angle + 180 || 0,
-        id: trip.id,
-      });
+    if (!vehicleCarAssignments.has(trip.id)) {
+      vehicleCarAssignments.set(trip.id, Math.floor(Math.random() * 7) + 1);
     }
+
+    const carNumber = vehicleCarAssignments.get(trip.id)!;
+
+    vehiclesByCarModel[carNumber].push({
+      position: [lon, lat, elevation],
+      angle: (sample.angle + 180) % 360 || 0,
+      id: trip.id,
+    });
   });
 
   return vehiclesByCarModel;
@@ -76,40 +71,38 @@ function updateLayers() {
   const vehiclesByCarModel = getVehiclesData();
   const layers: any[] = [];
 
-  // Add network layers using composable
+  // Network layers
   const networkLayers = createNetworkLayers({
-    sumoNetworkData: store.sumoNetworkData,
+    sumoNetworkData: store.networkData,
     closedEdges: props.closedEdges,
-    showClosed: props.dataset === "with",
-    deck: window.deck,
+    showClosed: Array.isArray(props.closedEdges) && props.closedEdges.length > 0,
+    deck: window.deck, // fix this
   });
-  layers.push(...networkLayers);
 
-  // Create 7 separate vehicle layers
+  // Vehicle layers
   for (let carNumber = 1; carNumber <= 7; carNumber++) {
+    if (vehiclesByCarModel[carNumber].length === 0) continue;
+
     layers.push(
-      new (window.deck as any).ScenegraphLayer({
+      new ScenegraphLayer({
         id: `cars-${carNumber}`,
         data: vehiclesByCarModel[carNumber],
         scenegraph: `/cars/car${carNumber}.glb`,
         getPosition: (d: VehiclePosition) => d.position,
         getOrientation: (d: VehiclePosition) => [0, -d.angle, 90],
-        sizeScale: 1,
+        sizeScale: 1.5,
         _lighting: "pbr",
-      }),
+      })
     );
   }
+
+  layers.push(...networkLayers);
 
   deckOverlay.setProps({ layers });
 }
 
-async function init() {
-  if (!window.mapboxgl) {
-    console.error("Mapbox GL JS not loaded");
-    return;
-  }
-
-  (window.mapboxgl as any).accessToken = import.meta.env.VITE_MAPBOX_TOKEN;
+function init() {
+  mapboxgl.accessToken = import.meta.env.VITE_MAPBOX_TOKEN;
 
   const initialView = props.initialCamera || {
     longitude: props.initialCenter[0],
@@ -119,7 +112,7 @@ async function init() {
     bearing: 0,
   };
 
-  map = new (window.mapboxgl as any).Map({
+  map = new mapboxgl.Map({
     container: mapContainer.value!,
     style: "mapbox://styles/mapbox/standard",
     center: [initialView.longitude, initialView.latitude],
@@ -129,99 +122,73 @@ async function init() {
     antialias: true,
   });
 
-  if (!map) return;
+  map.addControl(new NavigationControl(), "top-right");
 
-  map.addControl(new (window.mapboxgl as any).NavigationControl(), "top-right");
-
-  // Emit camera updates on map movement
+  // Camera sync to parent
   const emitCamera = () => {
     if (!map) return;
-    const center = map.getCenter();
+    const c = map.getCenter();
     emit("update:camera", {
-      longitude: center.lng,
-      latitude: center.lat,
+      longitude: c.lng,
+      latitude: c.lat,
       zoom: map.getZoom(),
       pitch: map.getPitch(),
       bearing: map.getBearing(),
     });
   };
+  ["moveend", "zoomend", "pitchend", "rotateend"].forEach((ev) =>
+    map.on(ev as any, emitCamera)
+  );
 
-  map.on("move", emitCamera);
-  map.on("zoom", emitCamera);
-  map.on("pitch", emitCamera);
-  map.on("rotate", emitCamera);
-
-  if (window.deck && (window.deck as any).MapboxOverlay) {
-    deckOverlay = new (window.deck as any).MapboxOverlay({
-      interleaved: true,
-      layers: [],
-    }) as MapboxOverlayInstance;
-    if (map) map.addControl(deckOverlay as any);
-  } else {
-    console.error("MapboxOverlay not available");
-  }
-
-  if (!map) return;
+  // Deck.gl overlay
+  deckOverlay = new MapboxOverlay({
+    interleaved: true,
+    layers: [],
+  });
+  map.addControl(deckOverlay);
 
   map.on("load", () => {
-    map!.setConfigProperty("basemap", "showPlaceLabels", false);
-    map!.setConfigProperty("basemap", "showRoadLabels", true);
-    map!.setFog({
+    map.setConfigProperty("basemap", "showPlaceLabels", false);
+    map.setConfigProperty("basemap", "showRoadLabels", true);
+
+    map.setFog({
       range: [0.5, 10],
       color: "#ffffff",
       "horizon-blend": 0.1,
       "high-color": "#add8e6",
       "space-color": "#d8f2ff",
-      "star-intensity": 0.0,
+      "star-intensity": 0,
     });
 
-    // Set building extrusion opacity to 1
-    const layers = map!.getStyle().layers;
-    for (const layer of layers!) {
+    // Full building opacity
+    map.getStyle().layers.forEach((layer) => {
       if (layer.type === "fill-extrusion" && layer.id.includes("building")) {
-        map!.setPaintProperty(layer.id, "fill-extrusion-opacity", 1);
+        map.setPaintProperty(layer.id, "fill-extrusion-opacity", 1);
       }
-    }
+    });
 
     updateLayers();
   });
 }
 
 function cleanup() {
-  if (map) {
-    map.remove();
-    map = null;
-  }
+  map?.remove();
+  map = null;
   deckOverlay = null;
 }
 
-onMounted(() => {
-  init();
-});
+onMounted(() => init());
+onBeforeUnmount(() => cleanup());
 
-onBeforeUnmount(() => {
-  cleanup();
-});
-
-watch(
-  () => props.currentTime,
-  () => {
-    updateLayers();
-  },
-);
-
-watch(
-  () => props.dataset,
-  () => {
-    updateLayers();
-  },
-);
-
-watch(
-  () => props.closedEdges,
-  () => {
-    updateLayers();
-  },
-  { deep: true },
-);
+watch(() => props.currentTime, updateLayers);
+watch(() => props.dataset, updateLayers);
+watch(() => props.closedEdges, updateLayers, { deep: true });
 </script>
+
+<style scoped>
+/* Optional: hide Mapbox logo/attribution if you have a paid plan */
+:deep(.mapboxgl-ctrl-logo),
+:deep(.mapboxgl-ctrl-attrib) {
+  display: none !important;
+}
+</style>

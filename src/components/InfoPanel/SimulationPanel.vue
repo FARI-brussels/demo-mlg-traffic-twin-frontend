@@ -35,15 +35,17 @@
         />
       </div>
 
-      <div class="checkbox-group">
-        <label class="checkbox-label">
-          <input
-            type="checkbox"
-            v-model="computeAllFcd"
-            class="checkbox-input"
-          />
-          <span>Compute all FCD</span>
-        </label>
+      <div class="mt-xs container"> 
+        <label for="simulation-mode">Simulation mode:</label>
+        <select
+          id="simulation-mode"
+          v-model="simulationMode"
+          class="select-input bg-color-primary rounded-sm color-white"
+        >
+          <option value="hybrid">Hybrid</option>
+          <option value="microscopic">Microscopic</option>
+          <option value="mesoscopic">Mesoscopic</option>
+        </select>     
       </div>
 
       <div class="button-group">
@@ -109,21 +111,24 @@ const simulation = useSimulation();
 const startTime = ref("00:00:00");
 const stopTime = ref("01:00:00");
 const insertionRate = ref(store.insertionRate || 3000);
-const computeAllFcd = ref(false);
-
+const simulationMode = ref<"hybrid" | "microscopic" | "mesoscopic">("hybrid");
 const router = useRouter();
 
 async function handleSimulate() {
-  const closed = [
-    ...new Set(props.closedRoads.map((x) => x.id.replace(/_\d+$/, ""))),
+  const fallback = [
+    {
+      name: "scenario_1",
+      description: "",
+      closed_edges: props.closedRoads.map((c) => String(c.id || "")),
+    },
   ];
 
   await simulation.runSimulation({
     startTime: startTime.value,
     stopTime: stopTime.value,
-    closedEdges: closed,
     insertionRate: insertionRate.value,
-    computeAllFcd: computeAllFcd.value,
+    scenarios: store.closedRoadScenarios.length ? store.closedRoadScenarios : fallback,
+    simulationMode: simulationMode.value,
   });
 }
 

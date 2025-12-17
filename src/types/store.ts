@@ -3,28 +3,27 @@ import type {
   CongestionFeatureCollection,
 } from "./geojson";
 import type { SumoNetworkData, FcdFilterShape } from "./network";
-import type { TripsData } from "./trip";
-import type { SimulationMetrics } from "./simulation";
+import type { SimulationScenarioInput, MultiScenarioMetricsReport } from "./simulation";
 
 export interface AppStore {
-  // Network data
-  netData: NetworkFeatureCollection | null;
+  // Network data (split into lanes, arrows, junctions)
+  networkData: SumoNetworkData | null;
+  // Computed flat feature collection for bounds/lookups
+  networkFeatures: NetworkFeatureCollection | null;
   netXmlContent: string | null;
-  sumoNetworkData: SumoNetworkData | null;
   routes: string | null;
 
   // Simulation results
-  tripsWith: TripsData | null;
-  tripsWout: TripsData | null;
-  metrics: SimulationMetrics | null;
-  congestionWith: CongestionFeatureCollection | null;
-  congestionWout: CongestionFeatureCollection | null;
+  rawTripsJsonByScenario: Record<string, string>;
+  congestionByScenario: Record<string, CongestionFeatureCollection | null>;
+  metrics: MultiScenarioMetricsReport | null;
+  activeResultScenarioName: string | null;
 
   // UI state
   use3D: boolean;
-  engine3D: "cesium" | "mapbox";
-  scenario: "with" | "without";
-  closedEdges: string[];
+  engine3D: "mapbox" | "deck";
+  closedRoadScenarios: SimulationScenarioInput[];
+  activeClosedRoadScenarioName: string | null;
   insertionRate: number;
   resultViewMode: "visualization" | "analysis";
   fcdFilterShape: FcdFilterShape | null;

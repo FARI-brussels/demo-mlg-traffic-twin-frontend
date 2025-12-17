@@ -4,10 +4,13 @@ export interface NetworkFeatureProperties {
   id?: string;
   osm_id?: string;
   name?: string;
-  element?: "lane" | "junction" | "arrow-stem";
+  element?: "lane" | "junction" | "arrow" | "arrow-stem";
   width?: number;
   allow?: string;
   tunnel?: string;
+  laneType?: "private" | "bus" | "tunnel";
+  laneId?: string;
+  edgeId?: string;
   [key: string]: any;
 }
 

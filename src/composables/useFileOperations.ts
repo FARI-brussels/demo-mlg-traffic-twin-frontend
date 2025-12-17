@@ -72,52 +72,50 @@ export function useFileOperations() {
   }
 
   async function createSimulationZip(data: {
-    netData?: any;
-    sumoNetworkData?: any;
+    networkData?: any;
     netXmlContent?: string | null;
-    tripsWith?: any;
-    tripsWout?: any;
+    tripsByScenario?: Record<string, any>;
+    rawTripsJsonByScenario?: Record<string, string>;
     metrics?: any;
-    congestionWith?: any;
-    congestionWout?: any;
+    congestionByScenario?: Record<string, any>;
   }): Promise<Blob> {
     const zip = new JSZip();
 
-    if (data.netData) {
-      zip.file("network.geojson", JSON.stringify(data.netData, null, 2));
-    }
-    if (data.sumoNetworkData) {
-      zip.file(
-        "network_lanes.json",
-        JSON.stringify(data.sumoNetworkData, null, 2),
-      );
+    // Export network data as combined GeoJSON
+    if (data.networkData) {
+      const combinedFeatures = {
+        type: "FeatureCollection",
+        features: [
+          ...(data.networkData.lanes?.features || []),
+          ...(data.networkData.arrows?.features || []),
+          ...(data.networkData.junctions?.features || []),
+        ],
+      };
+      zip.file("network.geojson", JSON.stringify(combinedFeatures, null, 2));
     }
     if (data.netXmlContent) {
       zip.file("network.net.xml", data.netXmlContent);
     }
-    if (data.tripsWith) {
-      zip.file("fcd_trips_with.json", JSON.stringify(data.tripsWith, null, 2));
-    }
-    if (data.tripsWout) {
-      zip.file(
-        "fcd_trips_without.json",
-        JSON.stringify(data.tripsWout, null, 2),
-      );
+    // Prefer raw JSON if available (supports lazy parsing without losing download capability)
+    if (data.rawTripsJsonByScenario) {
+      for (const [name, raw] of Object.entries(data.rawTripsJsonByScenario)) {
+        if (!raw) continue;
+        zip.file(`fcd_trips_${name}.json`, raw);
+      }
+    } else if (data.tripsByScenario) {
+      for (const [name, trips] of Object.entries(data.tripsByScenario)) {
+        if (!trips) continue;
+        zip.file(`fcd_trips_${name}.json`, JSON.stringify(trips, null, 2));
+      }
     }
     if (data.metrics) {
       zip.file("metrics.json", JSON.stringify(data.metrics, null, 2));
     }
-    if (data.congestionWith) {
-      zip.file(
-        "congestion_with.geojson",
-        JSON.stringify(data.congestionWith, null, 2),
-      );
-    }
-    if (data.congestionWout) {
-      zip.file(
-        "congestion_without.geojson",
-        JSON.stringify(data.congestionWout, null, 2),
-      );
+    if (data.congestionByScenario) {
+      for (const [name, gj] of Object.entries(data.congestionByScenario)) {
+        if (!gj) continue;
+        zip.file(`congestion_${name}.geojson`, JSON.stringify(gj, null, 2));
+      }
     }
 
     return await zip.generateAsync({ type: "blob" });

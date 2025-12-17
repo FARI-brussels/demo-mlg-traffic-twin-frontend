@@ -74,9 +74,10 @@ export function updateFcdFilterShape(
   const centers: EdgeCenter[] = [];
 
   for (const closedRoad of closedRoads) {
+    const closedId = String(closedRoad.id ?? "").replace(/_(\d+)$/, "");
     const edge = netData.features.find((f) => {
-      const id = f.properties?.id || f.properties?.osm_id;
-      return String(id) === closedRoad.id;
+      const id = f?.properties?.id || f?.properties?.osm_id;
+      return String(id ?? "").replace(/_(\d+)$/, "") === closedId;
     });
 
     if (edge && edge.geometry) {
