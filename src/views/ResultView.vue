@@ -16,7 +16,7 @@
         <Suspense>
           <UnifiedVisualization
             v-if="store.resultViewMode === 'visualization'"
-            :dataset="store.scenario"
+            :dataset="activeScenarioName"
             :mode="visualizationMode"
             v-model:animationSettings="animationSettings"
             @update:timeRange="timeRange = $event"
@@ -54,16 +54,15 @@
 
         <div class="settings-group">
           <label class="settings-label">Scenario</label>
-          <div class="radio-group">
-            <label class="radio-label">
-              <input type="radio" v-model="scenario" value="with" />
-              <span>With roadworks</span>
-            </label>
-            <label class="radio-label">
-              <input type="radio" v-model="scenario" value="without" />
-              <span>Without roadworks</span>
-            </label>
-          </div>
+          <select v-model="scenarioName" class="time-input bg-color-primary color-white rounded-sm">
+            <option
+              v-for="name in availableScenarioNames"
+              :key="name"
+              :value="name"
+            >
+              {{ name }}
+            </option>
+          </select>
         </div>
 
         <div class="settings-group">
@@ -154,10 +153,22 @@ const animationSettings = ref({
 
 const timeRange = ref({ min: 0, max: 100 });
 
-const scenario = computed({
-  get: () => store.scenario,
-  set: (v: "with" | "without") => store.setScenario(v),
+const availableScenarioNames = computed(() => {
+  const fromMetrics = store.metrics?.scenarios?.map((s) => s.name) ?? [];
+  const fromTrips = Object.keys(store.rawTripsJsonByScenario ?? {});
+  return Array.from(new Set([...fromMetrics, ...fromTrips])).filter(Boolean);
 });
+
+const scenarioName = computed({
+  get: () =>
+    store.activeResultScenarioName ??
+    store.bestScenarioName ??
+    availableScenarioNames.value[0] ??
+    null,
+  set: (v: string | null) => store.setActiveResultScenarioName(v),
+});
+
+const activeScenarioName = computed(() => scenarioName.value ?? "");
 
 const hasAnalysisData = computed(() => store.hasAnalysisData);
 
@@ -194,11 +205,9 @@ const handleDownloadSimulation = async () => {
     const zipBlob = await createSimulationZip({
       networkData: store.networkData,
       netXmlContent: store.netXmlContent,
-      tripsWith: store.tripsWith,
-      tripsWout: store.tripsWout,
+      rawTripsJsonByScenario: store.rawTripsJsonByScenario,
       metrics: store.metrics,
-      congestionWith: store.congestionWith,
-      congestionWout: store.congestionWout,
+      congestionByScenario: store.congestionByScenario,
     });
 
     const filename = `simulation_${new Date().toISOString().split("T")[0]}.zip`;

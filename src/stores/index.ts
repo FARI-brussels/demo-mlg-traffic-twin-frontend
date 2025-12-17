@@ -3,33 +3,37 @@ import { ref, computed, shallowRef } from "vue";
 import type {
   NetworkFeatureCollection,
   SumoNetworkData,
-  TripsData,
-  SimulationMetrics,
   CongestionFeatureCollection,
+  MultiScenarioMetricsReport,
+  SimulationScenarioInput,
 } from "@/types";
 
 export const useAppStore = defineStore("app", () => {
   // Use shallowRef for large data structures to prevent deep reactivity overhead
   // This significantly improves performance for large datasets
   const networkData = shallowRef<SumoNetworkData | null>(null);
-  const tripsWith = shallowRef<TripsData | null>(null);
-  const tripsWout = shallowRef<TripsData | null>(null);
-  const congestionWith = shallowRef<CongestionFeatureCollection | null>(null);
-  const congestionWout = shallowRef<CongestionFeatureCollection | null>(null);
+  // Keep raw JSON strings to avoid parsing all scenarios up-front (big speed-up for multi-scenario runs)
+  const rawTripsJsonByScenario = shallowRef<Record<string, string>>({});
+  const congestionByScenario = shallowRef<
+    Record<string, CongestionFeatureCollection | null>
+  >({});
 
   // Regular refs for smaller data and primitives
   const netXmlContent = ref<string | null>(null);
   const routes = ref<string | null>(null);
-  const metrics = ref<SimulationMetrics | null>(null);
+  const metrics = ref<MultiScenarioMetricsReport | null>(null);
 
   // UI state
   const use3D = ref(false);
   const engine3D = ref<"mapbox" | "deck">("mapbox");
-  const scenario = ref<"with" | "without">("with");
-  const closedEdges = ref<string[]>([]);
+  const closedRoadScenarios = ref<SimulationScenarioInput[]>([
+    { name: "scenario_1", description: "", closed_edges: [] },
+  ]);
+  const activeClosedRoadScenarioName = ref<string | null>("scenario_1");
   const insertionRate = ref(3000);
   const resultViewMode = ref<"visualization" | "analysis">("analysis");
   const fcdFilterShape = ref<any>(null);
+  const activeResultScenarioName = ref<string | null>(null);
 
   // Computed: flat feature collection combining all network features (for bounds, lookups)
   const networkFeatures = computed<NetworkFeatureCollection | null>(() => {
@@ -50,20 +54,35 @@ export const useAppStore = defineStore("app", () => {
   );
 
   const hasSimulationResults = computed(
-    () => !!(tripsWith.value || tripsWout.value),
+    () =>
+      Object.keys(rawTripsJsonByScenario.value || {}).some(
+        (k) => !!rawTripsJsonByScenario.value[k],
+      ),
   );
 
   const hasAnalysisData = computed(
-    () => !!(metrics.value || (congestionWith.value && congestionWout.value)),
+    () =>
+      !!(
+        metrics.value ||
+        Object.keys(congestionByScenario.value || {}).some(
+          (k) => !!congestionByScenario.value[k],
+        )
+      ),
   );
 
-  const currentTrips = computed(() =>
-    scenario.value === "with" ? tripsWith.value : tripsWout.value,
-  );
+  const currentCongestion = computed(() => {
+    const name = activeResultScenarioName.value;
+    if (!name) return null;
+    return congestionByScenario.value?.[name] ?? null;
+  });
 
-  const currentCongestion = computed(() =>
-    scenario.value === "with" ? congestionWith.value : congestionWout.value,
-  );
+  const bestScenarioName = computed(() => {
+    return (
+      metrics.value?.metadata?.best_scenario ??
+      metrics.value?.scenarios?.[0]?.name ??
+      activeResultScenarioName.value
+    );
+  });
 
   // Actions
   function setNetworkData(data: SumoNetworkData | null) {
@@ -79,35 +98,39 @@ export const useAppStore = defineStore("app", () => {
   }
 
   function setSimulationResults(results: {
-    tripsWith?: TripsData | null;
-    tripsWout?: TripsData | null;
-    metrics?: SimulationMetrics | null;
-    congestionWith?: CongestionFeatureCollection | null;
-    congestionWout?: CongestionFeatureCollection | null;
+    rawTripsJsonByScenario?: Record<string, string>;
+    congestionByScenario?: Record<string, CongestionFeatureCollection | null>;
+    metrics?: MultiScenarioMetricsReport | null;
+    activeResultScenarioName?: string | null;
   }) {
-    if (results.tripsWith !== undefined) tripsWith.value = results.tripsWith;
-    if (results.tripsWout !== undefined) tripsWout.value = results.tripsWout;
+    if (results.rawTripsJsonByScenario !== undefined)
+      rawTripsJsonByScenario.value = results.rawTripsJsonByScenario;
     if (results.metrics !== undefined) metrics.value = results.metrics;
-    if (results.congestionWith !== undefined)
-      congestionWith.value = results.congestionWith;
-    if (results.congestionWout !== undefined)
-      congestionWout.value = results.congestionWout;
+    if (results.congestionByScenario !== undefined)
+      congestionByScenario.value = results.congestionByScenario;
+    if (results.activeResultScenarioName !== undefined)
+      activeResultScenarioName.value = results.activeResultScenarioName;
   }
 
   function clearSimulationResults() {
-    tripsWith.value = null;
-    tripsWout.value = null;
+    rawTripsJsonByScenario.value = {};
     metrics.value = null;
-    congestionWith.value = null;
-    congestionWout.value = null;
+    congestionByScenario.value = {};
+    activeResultScenarioName.value = null;
   }
 
-  function setScenario(newScenario: "with" | "without") {
-    scenario.value = newScenario;
+  function setActiveResultScenarioName(name: string | null) {
+    activeResultScenarioName.value = name;
   }
 
-  function setClosedEdges(edges: string[]) {
-    closedEdges.value = edges;
+  function setClosedRoadScenarios(
+    scenarios: SimulationScenarioInput[],
+    activeName?: string | null,
+  ) {
+    closedRoadScenarios.value = scenarios;
+    if (activeName !== undefined) {
+      activeClosedRoadScenarioName.value = activeName;
+    }
   }
 
   function setInsertionRate(rate: number) {
@@ -136,15 +159,14 @@ export const useAppStore = defineStore("app", () => {
     networkFeatures,
     netXmlContent,
     routes,
-    tripsWith,
-    tripsWout,
+    rawTripsJsonByScenario,
     metrics,
-    congestionWith,
-    congestionWout,
+    congestionByScenario,
     use3D,
     engine3D,
-    scenario,
-    closedEdges,
+    closedRoadScenarios,
+    activeClosedRoadScenarioName,
+    activeResultScenarioName,
     insertionRate,
     resultViewMode,
     fcdFilterShape,
@@ -153,8 +175,8 @@ export const useAppStore = defineStore("app", () => {
     hasNetworkData,
     hasSimulationResults,
     hasAnalysisData,
-    currentTrips,
     currentCongestion,
+    bestScenarioName,
 
     // Actions
     setNetworkData,
@@ -162,8 +184,8 @@ export const useAppStore = defineStore("app", () => {
     setRoutes,
     setSimulationResults,
     clearSimulationResults,
-    setScenario,
-    setClosedEdges,
+    setActiveResultScenarioName,
+    setClosedRoadScenarios,
     setInsertionRate,
     setResultViewMode,
     setFcdFilterShape,

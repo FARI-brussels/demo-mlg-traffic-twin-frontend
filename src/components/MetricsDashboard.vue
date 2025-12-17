@@ -18,115 +18,57 @@
       <div class="dashboard-header">
         <h2>Impact Analysis</h2>
         <div class="metadata">
-          <span v-if="metadata.num_closed_edges">
-            🚧 {{ metadata.num_closed_edges }} closed edge(s)
-          </span>
           <span> ⏱️ {{ formatDuration(metadata.simulation_duration_s) }} </span>
           <span> 🚗 Insertion rate: {{ metadata.insertion_rate }} </span>
-        </div>
-      </div>
-
-      <div v-if="metrics" class="summary-box p-sm rounded-sm">
-        <h4>📋 Executive Summary</h4>
-        <ul>
-          <li v-if="comparison.delay_increase_pct > 0">
-            Road closures caused a
-            <strong>{{ comparison.delay_increase_pct }}%</strong> increase in
-            total delay (<strong
-              >+{{ comparison.delay_increase_vh }} veh·h</strong
-            >)
-          </li>
-          <li v-if="comparison.travel_time_increase_pct > 0">
-            Average travel time increased by
-            <strong>{{ comparison.travel_time_increase_min }} minutes</strong>
-            (<strong>{{ comparison.travel_time_increase_pct }}%</strong>)
-          </li>
-          <li v-if="withClosures.avg_detour_km > 0">
-            Vehicles had to detour an average of
-            <strong>{{ withClosures.avg_detour_km }} km</strong>
-          </li>
-          <li v-if="comparison.throughput_decrease_pct < 0">
-            Throughput decreased by
-            <strong>{{ Math.abs(comparison.throughput_decrease_pct) }}%</strong>
-            (<strong
-              >{{
-                withoutClosures.completed_trips - withClosures.completed_trips
-              }}
-              fewer trips completed</strong
-            >)
-          </li>
-          <li v-if="comparison.co2_increase_pct > 0">
-            CO₂ emissions increased by
-            <strong>{{ comparison.co2_increase_kg }} kg</strong> (<strong
-              >{{ comparison.co2_increase_pct }}%</strong
-            >)
-          </li>
-        </ul>
-      </div>
-
-      <div v-if="metrics" class="impact-cards">
-        <div
-          v-for="card in impactCards"
-          :key="card.key"
-          class="impact-card rounded-sm"
-          :class="card.key"
-        >
-          <div class="card-icon">{{ card.icon }}</div>
-          <div class="card-content">
-            <div class="card-label">{{ card.label }}</div>
-            <div class="card-value">
-              {{ card.value }}
-              <span class="unit">{{ card.unit }}</span>
-            </div>
-            <div class="card-change" :class="getChangeClass(card.change)">
-              {{ card.changeLabel }}
-            </div>
-          </div>
+          <span v-if="bestScenarioName"> 🏁 Best: {{ bestScenarioName }} </span>
         </div>
       </div>
 
       <div v-if="metrics" class="comparison-section p-sm rounded-sm">
-        <h3>Detailed Comparison</h3>
+        <h3>Scenario comparison (ranked)</h3>
 
-        <div class="comparison-grid">
-          <div
-            v-for="group in comparisonTables"
-            :key="group.title"
-            class="metric-group"
-          >
-            <h4>{{ group.icon }} {{ group.title }}</h4>
+        <table class="metrics-table">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th
+                v-for="(s, idx) in rankedScenarios"
+                :key="s.name"
+                class="scenario-col"
+                :class="{ best: idx === 0 }"
+              >
+                {{ idx + 1 }}. {{ s.name }}
+              </th>
+            </tr>
+          </thead>
 
-            <table class="metrics-table">
-              <thead>
-                <tr>
-                  <th>Metric</th>
-                  <th class="scenario-col baseline">Without Closures</th>
-                  <th class="scenario-col impacted">With Closures</th>
-                  <th class="delta-col">Δ</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                <tr v-for="row in group.rows" :key="row.label">
-                  <td>{{ row.label }}</td>
-                  <td class="baseline">{{ row.baseline }}</td>
-                  <td class="impacted">{{ row.impacted }}</td>
-                  <td
-                    class="delta"
-                    :class="[
-                      row.changePct != null
-                        ? getChangeClass(row.changePct)
-                        : '',
-                      { highlight: row.highlight },
-                    ]"
+          <tbody>
+            <tr v-for="row in scenarioTableRows" :key="row.key">
+              <td>{{ row.label }}</td>
+              <td
+                v-for="(s, idx) in rankedScenarios"
+                :key="s.name"
+                :class="{ best: idx === 0 }"
+              >
+                <div class="cell-value">{{ row.getValue(s) }}</div>
+                <div
+                  v-if="idx !== 0 && rankedScenarios[0] && row.getDelta"
+                  class="cell-delta"
+                >
+                  <span class="delta-abs">
+                    Δ {{ row.getDelta(s, rankedScenarios[0]).abs }}
+                  </span>
+                  <span
+                    v-if="row.getDelta(s, rankedScenarios[0]).pct"
+                    class="delta-pct"
                   >
-                    {{ row.delta }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+                    ({{ row.getDelta(s, rankedScenarios[0]).pct }})
+                  </span>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       </div>
 
       <div v-if="hasCongestionData" class="congestion-maps-section rounded-sm">
@@ -139,21 +81,18 @@
         </div>
         
         <div v-else class="maps-grid">
-          <div class="map-container p-md">
-            <h4 class="color-black mx-auto">Without Road Closures</h4>
+          <div
+            v-for="(s, idx) in rankedScenarios"
+            :key="s.name"
+            class="map-container p-md"
+          >
+            <h4 class="color-black mx-auto">
+              {{ idx + 1 }}. {{ s.name }}
+            </h4>
             <TrafficMap
-              v-if="store.congestionWout"
-              :congestionData="store.congestionWout"
-              title="Baseline Scenario"
-            />
-          </div>
-
-          <div class="map-container rounded-sm p-md">
-            <h4 class="color-black">With Road Closures</h4>
-            <TrafficMap
-              v-if="store.congestionWith"
-              :congestionData="store.congestionWith"
-              title="Impact Scenario"
+              v-if="store.congestionByScenario?.[s.name]"
+              :congestionData="store.congestionByScenario[s.name]"
+              :title="s.name"
             />
           </div>
         </div>
@@ -175,16 +114,19 @@ const isLoading = ref(false);
 const mapsLoading = ref(true);
 
 const metrics = computed(() => store.metrics);
-const withoutClosures = computed(
-  () => metrics.value?.scenario_without_closures || {},
-);
-const withClosures = computed(
-  () => metrics.value?.scenario_with_closures || {},
-);
-const comparison = computed(() => metrics.value?.comparison || {});
 const metadata = computed(() => metrics.value?.metadata || {});
+
+const rankedScenarios = computed(() => metrics.value?.scenarios ?? []);
+const bestScenario = computed(() => rankedScenarios.value?.[0] || null);
+const bestScenarioName = computed(
+  () =>
+    metrics.value?.metadata?.best_scenario ??
+    bestScenario.value?.name ??
+    null,
+);
+
 const hasCongestionData = computed(
-  () => !!(store.congestionWith && store.congestionWout),
+  () => rankedScenarios.value.some((s) => !!store.congestionByScenario?.[s.name]),
 );
 
 onMounted(() => {
@@ -210,155 +152,125 @@ watch(
   { immediate: true }
 );
 
-const impactCards = computed(() => [
-  {
-    key: "delay",
-    icon: "⏱️",
-    label: "Total Delay Increase",
-    value: `+${comparison.value.delay_increase_vh}`,
-    unit: "veh·h",
-    change: comparison.value.delay_increase_pct,
-    changeLabel: `${comparison.value.delay_increase_pct >= 0 ? "+" : ""}${comparison.value.delay_increase_pct}%`,
-  },
-  {
-    key: "travel-time",
-    icon: "🚗",
-    label: "Avg Travel Time Increase",
-    value: `+${comparison.value.travel_time_increase_min}`,
-    unit: "min",
-    change: comparison.value.travel_time_increase_pct,
-    changeLabel: `${comparison.value.travel_time_increase_pct >= 0 ? "+" : ""}${comparison.value.travel_time_increase_pct}%`,
-  },
-  {
-    key: "throughput",
-    icon: "✅",
-    label: "Throughput Change",
-    value: `${comparison.value.throughput_decrease_pct >= 0 ? "+" : ""}${comparison.value.throughput_decrease_pct}`,
-    unit: "%",
-    change: -comparison.value.throughput_decrease_pct,
-    changeLabel:
-      comparison.value.throughput_decrease_pct < 0 ? "Decreased" : "Increased",
-  },
-  {
-    key: "emissions",
-    icon: "🌱",
-    label: "CO₂ Emissions Increase",
-    value: `+${comparison.value.co2_increase_kg}`,
-    unit: "kg",
-    change: comparison.value.co2_increase_pct,
-    changeLabel: `${comparison.value.co2_increase_pct >= 0 ? "+" : ""}${comparison.value.co2_increase_pct}%`,
-  },
-]);
+const scenarioTableRows = computed(() => {
+  const fmt = {
+    num: (v) => (v == null || Number.isNaN(Number(v)) ? "—" : String(v)),
+    num2: (v) => (v == null || Number.isNaN(Number(v)) ? "—" : Number(v).toFixed(2)),
+  };
 
-const comparisonTables = computed(() => [
-  {
-    title: "Travel Time Metrics",
-    icon: "⏱️",
-    rows: [
-      {
-        label: "Average Travel Time",
-        baseline: `${withoutClosures.value.avg_travel_time_min} min`,
-        impacted: `${withClosures.value.avg_travel_time_min} min`,
-        delta: `+${comparison.value.travel_time_increase_min} min`,
-        changePct: comparison.value.travel_time_increase_pct,
-        highlight: false,
+  const delta = {
+    abs: (current, best) => {
+      const c = Number(current);
+      const b = Number(best);
+      if (Number.isNaN(c) || Number.isNaN(b)) return null;
+      return c - b;
+    },
+    pct: (current, best) => {
+      const c = Number(current);
+      const b = Number(best);
+      if (Number.isNaN(c) || Number.isNaN(b) || b === 0) return null;
+      return ((c - b) / b) * 100;
+    },
+    label: (d, unit = "") => {
+      if (d == null) return "";
+      const sign = d > 0 ? "+" : "";
+      return `${sign}${Number(d).toFixed(2)}${unit}`;
+    },
+    labelPct: (p) => {
+      if (p == null) return "";
+      const sign = p > 0 ? "+" : "";
+      return `${sign}${Number(p).toFixed(2)}%`;
+    },
+  };
+
+  return [
+    {
+      key: "total_delay_vh",
+      label: "Total delay",
+      getValue: (s) => `${fmt.num2(s.metrics?.total_delay_vh)} veh·h`,
+      getDelta: (s, best) => {
+        const d = delta.abs(s.metrics?.total_delay_vh, best.metrics?.total_delay_vh);
+        const p = delta.pct(s.metrics?.total_delay_vh, best.metrics?.total_delay_vh);
+        return { abs: delta.label(d, " veh·h"), pct: delta.labelPct(p) };
       },
-      {
-        label: "95th Percentile Time",
-        baseline: `${withoutClosures.value.percentile_95_travel_time_min} min`,
-        impacted: `${withClosures.value.percentile_95_travel_time_min} min`,
-        delta: `${(
-          withClosures.value.percentile_95_travel_time_min -
-          withoutClosures.value.percentile_95_travel_time_min
-        ).toFixed(2)} min`,
-        changePct: null,
-        highlight: false,
+    },
+    {
+      key: "avg_travel_time_min",
+      label: "Avg travel time",
+      getValue: (s) => `${fmt.num2(s.metrics?.avg_travel_time_min)} min`,
+      getDelta: (s, best) => {
+        const d = delta.abs(s.metrics?.avg_travel_time_min, best.metrics?.avg_travel_time_min);
+        const p = delta.pct(s.metrics?.avg_travel_time_min, best.metrics?.avg_travel_time_min);
+        return { abs: delta.label(d, " min"), pct: delta.labelPct(p) };
       },
-      {
-        label: "Total Delay",
-        baseline: `${withoutClosures.value.total_delay_vh} veh·h`,
-        impacted: `${withClosures.value.total_delay_vh} veh·h`,
-        delta: `+${comparison.value.delay_increase_vh} veh·h`,
-        changePct: comparison.value.delay_increase_pct,
-        highlight: false,
+    },
+    {
+      key: "percentile_95_travel_time_min",
+      label: "95th percentile travel time",
+      getValue: (s) => `${fmt.num2(s.metrics?.percentile_95_travel_time_min)} min`,
+      getDelta: (s, best) => {
+        const d = delta.abs(
+          s.metrics?.percentile_95_travel_time_min,
+          best.metrics?.percentile_95_travel_time_min,
+        );
+        const p = delta.pct(
+          s.metrics?.percentile_95_travel_time_min,
+          best.metrics?.percentile_95_travel_time_min,
+        );
+        return { abs: delta.label(d, " min"), pct: delta.labelPct(p) };
       },
-    ],
-  },
-  {
-    title: "Throughput & Completion",
-    icon: "📊",
-    rows: [
-      {
-        label: "Completed Trips",
-        baseline: `${withoutClosures.value.completed_trips} / ${withoutClosures.value.total_demand}`,
-        impacted: `${withClosures.value.completed_trips} / ${withClosures.value.total_demand}`,
-        delta: `${
-          withClosures.value.completed_trips -
-          withoutClosures.value.completed_trips
-        }`,
-        changePct: null,
-        highlight: false,
+    },
+    {
+      key: "throughput_pct",
+      label: "Throughput",
+      getValue: (s) => `${fmt.num2(s.metrics?.throughput_pct)}%`,
+      getDelta: (s, best) => {
+        const d = delta.abs(s.metrics?.throughput_pct, best.metrics?.throughput_pct);
+        // throughput is already a percent, so pct-of-best is less useful; show abs only
+        return { abs: delta.label(d, " pp"), pct: "" };
       },
-      {
-        label: "Throughput",
-        baseline: `${withoutClosures.value.throughput_pct}%`,
-        impacted: `${withClosures.value.throughput_pct}%`,
-        delta: `${comparison.value.throughput_decrease_pct >= 0 ? "+" : ""}${comparison.value.throughput_decrease_pct}%`,
-        changePct: -comparison.value.throughput_decrease_pct,
-        highlight: false,
+    },
+    {
+      key: "completed_trips",
+      label: "Completed trips",
+      getValue: (s) =>
+        `${fmt.num(s.metrics?.completed_trips)} / ${fmt.num(s.metrics?.total_demand)}`,
+      getDelta: (s, best) => {
+        const d = delta.abs(s.metrics?.completed_trips, best.metrics?.completed_trips);
+        return { abs: d == null ? "" : `${d > 0 ? "+" : ""}${d} trips`, pct: "" };
       },
-      {
-        label: "Average Speed",
-        baseline: `${withoutClosures.value.avg_speed_kmh} km/h`,
-        impacted: `${withClosures.value.avg_speed_kmh} km/h`,
-        delta: `${(
-          withClosures.value.avg_speed_kmh - withoutClosures.value.avg_speed_kmh
-        ).toFixed(2)} km/h`,
-        changePct: null,
-        highlight: false,
+    },
+    {
+      key: "avg_speed_kmh",
+      label: "Avg speed",
+      getValue: (s) => `${fmt.num2(s.metrics?.avg_speed_kmh)} km/h`,
+      getDelta: (s, best) => {
+        const d = delta.abs(s.metrics?.avg_speed_kmh, best.metrics?.avg_speed_kmh);
+        const p = delta.pct(s.metrics?.avg_speed_kmh, best.metrics?.avg_speed_kmh);
+        return { abs: delta.label(d, " km/h"), pct: delta.labelPct(p) };
       },
-    ],
-  },
-  {
-    title: "Congestion Metrics",
-    icon: "🚦",
-    rows: [
-      {
-        label: "Avg Detour Length",
-        baseline: "0.00 km",
-        impacted: `${withClosures.value.avg_detour_km} km`,
-        delta: `+${withClosures.value.avg_detour_km} km`,
-        changePct: null,
-        highlight: true,
+    },
+    {
+      key: "avg_detour_km",
+      label: "Avg detour",
+      getValue: (s) => `${fmt.num2(s.metrics?.avg_detour_km)} km`,
+      getDelta: (s, best) => {
+        const d = delta.abs(s.metrics?.avg_detour_km, best.metrics?.avg_detour_km);
+        return { abs: delta.label(d, " km"), pct: "" };
       },
-    ],
-  },
-  {
-    title: "Environmental Impact",
-    icon: "🌱",
-    rows: [
-      {
-        label: "CO₂ Emissions",
-        baseline: `${withoutClosures.value.co2_kg} kg`,
-        impacted: `${withClosures.value.co2_kg} kg`,
-        delta: `+${comparison.value.co2_increase_kg} kg`,
-        changePct: comparison.value.co2_increase_pct,
-        highlight: false,
+    },
+    {
+      key: "co2_kg",
+      label: "CO₂ emissions",
+      getValue: (s) => `${fmt.num2(s.metrics?.co2_kg)} kg`,
+      getDelta: (s, best) => {
+        const d = delta.abs(s.metrics?.co2_kg, best.metrics?.co2_kg);
+        const p = delta.pct(s.metrics?.co2_kg, best.metrics?.co2_kg);
+        return { abs: delta.label(d, " kg"), pct: delta.labelPct(p) };
       },
-      {
-        label: "Total Distance",
-        baseline: `${withoutClosures.value.total_distance_km} km`,
-        impacted: `${withClosures.value.total_distance_km} km`,
-        delta: `+${(
-          withClosures.value.total_distance_km -
-          withoutClosures.value.total_distance_km
-        ).toFixed(2)} km`,
-        changePct: null,
-        highlight: false,
-      },
-    ],
-  },
-]);
+    },
+  ];
+});
 
 function getChangeClass(percentChange) {
   if (percentChange === 0) return "neutral";
@@ -619,12 +531,22 @@ function formatDuration(seconds) {
   letter-spacing: 0.5px;
 }
 
-.metrics-table td.baseline {
+.metrics-table td.best,
+.metrics-table th.best {
   background: #e8f5e9;
 }
 
-.metrics-table td.impacted {
-  background: #ffebee;
+.cell-value {
+  font-weight: 600;
+}
+
+.cell-delta {
+  margin-top: 2px;
+  font-size: 0.82em;
+  opacity: 0.75;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .metrics-table td.delta {

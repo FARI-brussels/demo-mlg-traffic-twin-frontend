@@ -9,7 +9,7 @@ import { useVisualizationLayers } from "@/composables/useVisualizationLayers";
 import type { DeckGLInstance, Trip, CameraState } from "@/types";
 
 const props = defineProps<{
-  dataset: "with" | "without";
+  dataset: string;
   currentTime: number;
   trips: Trip[];
   closedEdges: string[];
@@ -49,7 +49,7 @@ function makeLayers(): any[] {
     cachedNetworkLayers = createNetworkLayers({
       sumoNetworkData: store.networkData,
       closedEdges: props.closedEdges,
-      showClosed: props.dataset === "with",
+      showClosed: Array.isArray(props.closedEdges) && props.closedEdges.length > 0,
       deck: window.deck,
     });
     lastNetworkUpdate = store.networkData as any;

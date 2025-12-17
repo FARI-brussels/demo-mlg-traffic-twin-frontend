@@ -50,7 +50,7 @@ const Visualization3D = defineAsyncComponent(
 );
 
 const props = defineProps<{
-  dataset: "with" | "without";
+  dataset: string;
   mode: "2D" | "3D";
 }>();
 
@@ -68,6 +68,10 @@ const store = useAppStore();
 const tripData = useTripData();
 
 const cameraState = ref<CameraState | undefined>(undefined);
+const hasInitializedTime = ref(false);
+const desiredTime = ref<number | null>(null);
+const loadingTrips = ref(false);
+let loadTripsReqId = 0;
 
 function handleCameraUpdate(camera: CameraState) {
   cameraState.value = camera;
@@ -75,8 +79,38 @@ function handleCameraUpdate(camera: CameraState) {
 
 // Load trips data
 function loadTrips() {
-  const dataObj = props.dataset === "with" ? store.tripsWith : store.tripsWout;
-  tripData.loadTripsFromData(dataObj);
+  const dataset = String(props.dataset || "");
+  const raw = store.rawTripsJsonByScenario?.[dataset];
+
+  loadTripsReqId += 1;
+  const reqId = loadTripsReqId;
+
+  if (!raw) {
+    tripData.loadTripsFromData(null);
+    return;
+  }
+
+  loadingTrips.value = true;
+
+  const parseAndApply = () => {
+    if (reqId !== loadTripsReqId) return;
+    try {
+      const parsed = JSON.parse(raw);
+      tripData.loadTripsFromData(parsed);
+    } catch {
+      tripData.loadTripsFromData(null);
+    } finally {
+      if (reqId === loadTripsReqId) loadingTrips.value = false;
+    }
+  };
+
+  if (window.requestIdleCallback) {
+    // Important: parsing can get starved if the app is constantly animating.
+    // Use a timeout so vehicles still appear even under continuous rendering.
+    window.requestIdleCallback(() => parseAndApply(), { timeout: 500 });
+  } else {
+    setTimeout(() => parseAndApply(), 0);
+  }
 }
 
 // Animation controller (no-op update function since child components react to prop changes)
@@ -160,7 +194,14 @@ onMounted(() => {
 onBeforeUnmount(animation.stop);
 
 // === DATASET CHANGE ===
-watch(() => props.dataset, loadTrips);
+watch(
+  () => props.dataset,
+  () => {
+    // Preserve current playback time across scenario switches
+    desiredTime.value = animationSettings.value.currentTime;
+    loadTrips();
+  },
+);
 
 // === MODE CHANGE ===
 watch(
@@ -201,8 +242,20 @@ watch(
   ([min, max]) => {
     if (min != null && max != null) {
       emit("update:timeRange", { min, max });
-      // Reset to start
-      animationSettings.value.currentTime = min;
+
+      const clamp = (v: number) => Math.max(min, Math.min(max, v));
+      if (!hasInitializedTime.value) {
+        // First load: start at min
+        animationSettings.value.currentTime = min;
+        animation.currentTime.value = min;
+        hasInitializedTime.value = true;
+      } else {
+        // Dataset switch: keep same timestamp (clamped to new range)
+        const target = desiredTime.value ?? animationSettings.value.currentTime;
+        const nextTime = clamp(target);
+        animationSettings.value.currentTime = nextTime;
+        animation.currentTime.value = nextTime;
+      }
     }
   },
   { immediate: true },

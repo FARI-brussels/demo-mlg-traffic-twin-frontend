@@ -5,17 +5,17 @@
       <div class="scenario-tabs">
         <button
           v-for="scenario in scenarios"
-          :key="scenario.id"
+          :key="scenario.name"
           class="scenario-tab"
-          :class="{ active: scenario.id === activeScenarioId }"
-          @click="activeScenarioId = scenario.id"
+          :class="{ active: scenario.name === activeScenarioName }"
+          @click="activeScenarioName = scenario.name"
         >
           <span class="scenario-name">{{ scenario.name }}</span>
           <button
             v-if="scenarios.length > 1"
             class="scenario-delete"
             type="button"
-            @click.stop="deleteScenario(scenario.id)"
+            @click.stop="deleteScenario(scenario.name)"
             aria-label="Delete scenario"
           >
             ×
@@ -27,7 +27,7 @@
           type="button"
           @click="addScenario"
           aria-label="Add scenario"
-          :disabled="scenarios.length >= 2"
+          :disabled="scenarios.length >= 5"
         >
         <span class="color-primary">+</span>  
         </button>
@@ -140,14 +140,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from "vue";
+import { ref, computed } from "vue";
 import { useAppStore } from "@/stores";
 import { useDeviations } from "@/composables/useDeviations";
 import { updateFcdFilterShape } from "@/utils/createFCDFilter";
 import type {
   ClosedRoad,
   NetworkFeatureProperties,
-  ClosedRoadScenario,
+  SimulationScenarioInput,
 } from "@/types";
 import { FIcon } from "fari-component-library";
 
@@ -159,44 +159,38 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "closed-roads-changed": [closedRoads: ClosedRoad[]];
-  "scenarios-changed": [scenarios: ClosedRoadScenario[], activeId: string];
+  "scenarios-changed": [scenarios: SimulationScenarioInput[], activeName: string];
   deselect: [];
 }>();
 
 const store = useAppStore();
 const deviations = useDeviations();
 
-const scenarios = ref<ClosedRoadScenario[]>([
-  {
-    id: "scenario-1",
-    name: "Scenario 1",
-    closedRoads: [],
-  },
-]);
-const activeScenarioId = ref<string>("scenario-1");
+// Source of truth lives in the store; this panel edits it directly.
+const scenarios = computed(() => store.closedRoadScenarios);
+const activeScenarioName = ref<string>(
+  store.activeClosedRoadScenarioName ?? store.closedRoadScenarios?.[0]?.name ?? "scenario_1",
+);
 
 const activeScenario = computed(() =>
-  scenarios.value.find((s) => s.id === activeScenarioId.value) ??
+  scenarios.value.find((s) => s.name === activeScenarioName.value) ??
   scenarios.value[0],
 );
 
 const closedRoads = computed<ClosedRoad[]>({
   get() {
-    return activeScenario.value?.closedRoads ?? [];
+    const edges = activeScenario.value?.closed_edges ?? [];
+    if (!Array.isArray(edges)) return [];
+    return edges.map((id) => ({ id: String(id), label: String(id) }));
   },
   set(value) {
     if (!activeScenario.value) return;
-    activeScenario.value.closedRoads = value;
+    const unique = [...new Set(value.map((x) => String(x.id || "").replace(/_(\d+)$/, "")))]
+      .filter(Boolean);
+    activeScenario.value.closed_edges = unique;
     updateFilterAndEmit();
   },
 });
-
-// Watch for network changes and reload deviations
-watch(() => store.networkFeatures, async (newNetworkFeatures) => {
-  if (newNetworkFeatures) {
-    await loadDeviationsForNetwork();
-  }
-}, { immediate: false });
 
 const selectedPreview = computed(() => {
   if (!props.selectedId || !props.selectedProps || !store.networkFeatures) return null;
@@ -232,27 +226,26 @@ const isAlreadyClosed = computed(() =>
 
 function addScenario() {
   const index = scenarios.value.length + 1;
-  const id = `scenario-${index}`;
-  scenarios.value.push({
-    id,
-    name: `Scenario ${index}`,
-    closedRoads: [],
-  });
-  activeScenarioId.value = id;
+  let name = `scenario_${index}`;
+  while (scenarios.value.some((s) => s.name === name)) {
+    name = `scenario_${Math.floor(Math.random() * 1e6)}`;
+  }
+  scenarios.value.push({ name, description: `Scenario ${index}`, closed_edges: [] });
+  activeScenarioName.value = name;
   emitScenarios();
 }
 
-function deleteScenario(id: string) {
+function deleteScenario(name: string) {
   if (scenarios.value.length <= 1) return;
 
-  const idx = scenarios.value.findIndex((s) => s.id === id);
+  const idx = scenarios.value.findIndex((s) => s.name === name);
   if (idx === -1) return;
 
-  const wasActive = activeScenarioId.value === id;
+  const wasActive = activeScenarioName.value === name;
   scenarios.value.splice(idx, 1);
 
   if (wasActive) {
-    activeScenarioId.value = scenarios.value[0]?.id ?? null;
+    activeScenarioName.value = scenarios.value[0]?.name ?? null;
   }
   emitScenarios();
 }
@@ -269,33 +262,35 @@ function addSelected() {
 
   const laneId = props.selectedId;
   const baseEdgeId = laneId.replace(/_(\d+)$/, "");
-
-  const edgeFeature = store.networkFeatures.features.find((f: any) => {
-    const fid = String(f.properties?.id || f.properties?.osm_id || "");
-    return fid === baseEdgeId;
-  });
-
-  const name = edgeFeature?.properties?.name ?? props.selectedProps?.name ?? "";
-  const label = name ? `${name} (${laneId})` : laneId;
-
-  closedRoads.value = [...closedRoads.value, { id: baseEdgeId, label }];
+  // The edge name are no longer in the response from the backend, we can see later if we want to bring them back
+  closedRoads.value = [...closedRoads.value, { id: baseEdgeId, label: baseEdgeId }];
 
   emit("deselect");
-  updateFilterAndEmit();
 }
 
 function removeClosed(id: string) {
   closedRoads.value = closedRoads.value.filter((x) => x.id !== id);
-  updateFilterAndEmit();
 }
 
 function emitScenarios() {
-  emit("scenarios-changed", scenarios.value, activeScenarioId.value);
-  store.setClosedRoadScenarios(scenarios.value, activeScenarioId.value);
+  emit("scenarios-changed", scenarios.value, activeScenarioName.value);
+  store.setClosedRoadScenarios(scenarios.value, activeScenarioName.value);
 }
 
 function updateFilterAndEmit() {
-  const filterShape = updateFcdFilterShape(store.networkFeatures, closedRoads.value);
+  //Using all closed edge to calculate a single fcd, might change that later
+  const allClosedEdges = [
+    ...new Set(
+      (scenarios.value || [])
+        .flatMap((s) => (Array.isArray(s.closed_edges) ? s.closed_edges : []))
+        .map((id) => String(id ?? "").replace(/_(\d+)$/, ""))
+        .filter(Boolean),
+    ),
+  ];
+  const filterShape = updateFcdFilterShape(
+    store.networkFeatures,
+    allClosedEdges.map((id) => ({ id, label: id })),
+  );
   store.setFcdFilterShape(filterShape);
   emit("closed-roads-changed", closedRoads.value);
   emitScenarios();
@@ -308,40 +303,17 @@ async function handleGetDeviations() {
   if (!newDeviations.length) return;
 
   closedRoads.value = [...closedRoads.value, ...newDeviations];
-  updateFilterAndEmit();
 }
 
-const loading = ref(false);
-
-async function loadDeviationsForNetwork() {
-  loading.value = true;
-  // Reset all scenarios on network change
-  scenarios.value = [
-    {
-      id: "scenario-1",
-      name: "Scenario 1",
-      closedRoads: [],
-    },
-  ];
-  activeScenarioId.value = "scenario-1";
-
-  const newDeviations = await deviations.getCurrentDeviations([]);
-  if (newDeviations.length) {
-    // Pre-fill the first scenario with deviations
-    scenarios.value[0].closedRoads = newDeviations;
-    updateFilterAndEmit();
-  }
-    loading.value = false;
-}
-
-onMounted(async () => await loadDeviationsForNetwork());
+// Expose a simple boolean for parent badges/indicators
+const loading = computed(() => deviations.loading.value);
 
 defineExpose({ 
   closedRoads, 
   deviations, 
   loading,
   scenarios,
-  activeScenarioId,
+  activeScenarioName,
   });
 </script>
 

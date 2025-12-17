@@ -14,7 +14,7 @@ import { MapboxOverlay } from "@deck.gl/mapbox";           // Correct path in v9
 import { ScenegraphLayer } from "@deck.gl/mesh-layers";
 
 const props = defineProps<{
-  dataset: "with" | "without";
+  dataset: string;
   currentTime: number;
   trips: Trip[];
   closedEdges: string[];
@@ -75,7 +75,7 @@ function updateLayers() {
   const networkLayers = createNetworkLayers({
     sumoNetworkData: store.networkData,
     closedEdges: props.closedEdges,
-    showClosed: props.dataset === "with",
+    showClosed: Array.isArray(props.closedEdges) && props.closedEdges.length > 0,
     deck: window.deck, // fix this
   });
 

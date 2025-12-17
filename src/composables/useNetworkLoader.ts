@@ -80,7 +80,7 @@ export function useNetworkLoader() {
       formData.append("network_zip", zipBlob, "network.zip");
 
       const res = await fetch(
-        "http://localhost:8000/generate_network_geojson",
+        `${import.meta.env.VITE_BACKEND_URL}/generate_network_geojson`,
         {
           method: "POST",
           body: formData,
@@ -124,7 +124,7 @@ export function useNetworkLoader() {
     error.value = "";
     try {
       const res = await fetch(
-        "http://localhost:8000/generate_network_from_bounding_box",
+        `${import.meta.env.VITE_BACKEND_URL}/generate_network_from_bounding_box`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },

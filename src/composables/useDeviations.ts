@@ -18,7 +18,7 @@ export function useDeviations() {
     error.value = "";
 
     try {
-      const res = await fetch("http://localhost:8000/get_current_deviations");
+      const res = await fetch(`${import.meta.env.VITE_BACKEND_URL}/get_current_deviations`);
       if (!res.ok) {
         const details = await readBackendError(res);
         throw new Error(details);

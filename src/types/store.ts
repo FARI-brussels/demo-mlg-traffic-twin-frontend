@@ -3,8 +3,7 @@ import type {
   CongestionFeatureCollection,
 } from "./geojson";
 import type { SumoNetworkData, FcdFilterShape } from "./network";
-import type { TripsData } from "./trip";
-import type { SimulationMetrics } from "./simulation";
+import type { SimulationScenarioInput, MultiScenarioMetricsReport } from "./simulation";
 
 export interface AppStore {
   // Network data (split into lanes, arrows, junctions)
@@ -15,17 +14,16 @@ export interface AppStore {
   routes: string | null;
 
   // Simulation results
-  tripsWith: TripsData | null;
-  tripsWout: TripsData | null;
-  metrics: SimulationMetrics | null;
-  congestionWith: CongestionFeatureCollection | null;
-  congestionWout: CongestionFeatureCollection | null;
+  rawTripsJsonByScenario: Record<string, string>;
+  congestionByScenario: Record<string, CongestionFeatureCollection | null>;
+  metrics: MultiScenarioMetricsReport | null;
+  activeResultScenarioName: string | null;
 
   // UI state
   use3D: boolean;
   engine3D: "mapbox" | "deck";
-  scenario: "with" | "without";
-  closedEdges: string[];
+  closedRoadScenarios: SimulationScenarioInput[];
+  activeClosedRoadScenarioName: string | null;
   insertionRate: number;
   resultViewMode: "visualization" | "analysis";
   fcdFilterShape: FcdFilterShape | null;

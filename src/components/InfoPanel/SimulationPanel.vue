@@ -35,15 +35,17 @@
         />
       </div>
 
-      <div class="checkbox-group">
-        <label class="checkbox-label">
-          <input
-            type="checkbox"
-            v-model="computeAllFcd"
-            class="checkbox-input"
-          />
-          <span>Compute all FCD</span>
-        </label>
+      <div class="mt-xs container"> 
+        <label for="simulation-mode">Simulation mode:</label>
+        <select
+          id="simulation-mode"
+          v-model="simulationMode"
+          class="select-input bg-color-primary rounded-sm color-white"
+        >
+          <option value="hybrid">Hybrid</option>
+          <option value="microscopic">Microscopic</option>
+          <option value="mesoscopic">Mesoscopic</option>
+        </select>     
       </div>
 
       <div class="button-group">
@@ -109,43 +111,24 @@ const simulation = useSimulation();
 const startTime = ref("00:00:00");
 const stopTime = ref("01:00:00");
 const insertionRate = ref(store.insertionRate || 3000);
-const computeAllFcd = ref(false);
-
+const simulationMode = ref<"hybrid" | "microscopic" | "mesoscopic">("hybrid");
 const router = useRouter();
 
 async function handleSimulate() {
-  // Build scenario payloads from global store state (multi-scenario support)
-  const scenarios =
-    store.closedRoadScenarios.length > 0
-      ? store.closedRoadScenarios
-      : [
-          {
-            id: "scenario-1",
-            name: "Scenario 1",
-            closedRoads: props.closedRoads.map((c) => ({
-              id: c.id,
-              label: c.label,
-            })),
-          },
-        ];
+  const fallback = [
+    {
+      name: "scenario_1",
+      description: "",
+      closed_edges: props.closedRoads.map((c) => String(c.id || "")),
+    },
+  ];
 
-  const scenarioPayloads = scenarios.map((s) => {
-    const closedEdges = [
-      ...new Set(s.closedRoads.map((x) => x.id.replace(/_\d+$/, ""))),
-    ];
-    return {
-      id: s.id,
-      name: s.name,
-      closedEdges,
-    };
-  });
-
-  await simulation.runMultiScenarioSimulation({
+  await simulation.runSimulation({
     startTime: startTime.value,
     stopTime: stopTime.value,
     insertionRate: insertionRate.value,
-    computeAllFcd: computeAllFcd.value,
-    scenarios: scenarioPayloads,
+    scenarios: store.closedRoadScenarios.length ? store.closedRoadScenarios : fallback,
+    simulationMode: simulationMode.value,
   });
 }
 

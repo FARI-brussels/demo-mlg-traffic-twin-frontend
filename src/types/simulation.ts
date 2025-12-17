@@ -15,14 +15,45 @@ export interface SimulationParams {
   };
 }
 
-export interface SimulationMetrics {
-  [key: string]: any;
+/**
+ * Scenario payload expected by the new /simulate API.
+ * Sent as JSON string in multipart field named `scenarios`.
+ */
+export interface SimulationScenarioInput {
+  name: string;
+  description?: string;
+  closed_edges?: string[];
+}
+
+export interface MultiScenarioMetricsReport {
+  scenarios: Array<{
+    name: string;
+    description?: string | null;
+    closed_edges: string[];
+    metrics: Record<string, any>;
+    rank: number;
+  }>;
+  comparisons: Array<{
+    is_best: boolean;
+    delay_increase_vh: number;
+    delay_increase_pct: number;
+    travel_time_increase_min: number;
+    travel_time_increase_pct: number;
+    throughput_change_pct: number;
+    co2_increase_kg: number;
+    co2_increase_pct: number;
+  }>;
+  metadata: Record<string, any> & {
+    best_scenario?: string;
+    num_scenarios?: number;
+    simulation_mode?: string;
+  };
 }
 
 export interface SimulationResults {
   tripsWith: TripsData | null;
   tripsWout: TripsData | null;
-  metrics: SimulationMetrics | null;
+  metrics: MultiScenarioMetricsReport | null;
   congestionWith: CongestionFeatureCollection | null;
   congestionWout: CongestionFeatureCollection | null;
 }
